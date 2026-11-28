@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Strom života</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d131c; }
+  canvas { display: block; }
+  #nacitani {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    font: 600 20px/1.4 system-ui, sans-serif; color: #8fa6c4;
+    background: #0d131c; transition: opacity .4s; pointer-events: none;
+  }
+  #nacitani.pryc { opacity: 0; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+  <div id="nacitani">Strom života se probouzí…</div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

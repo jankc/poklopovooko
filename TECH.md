@@ -1,0 +1,65 @@
+# Technologie
+
+Pravidlo, které rozhoduje všechno ostatní: **žádný build.** Hra je složka souborů.
+Otevře se v prohlížeči a běží. Nic se nekompiluje, nic se nečeká.
+Důvod: chceme být u hratelné věci co nejdřív a děti mají vidět změnu hned.
+
+## Běh hry
+| Co | Čím | Proč |
+|---|---|---|
+| 3D | **three.js 0.187.0**, lokální kopie v `vendor/` | funguje i bez internetu, zároveň to jde nahrát na web |
+| Moduly | nativní ES moduly + import map v `index.html` | žádný npm, žádný bundler |
+| Fyzika | **žádná** | hra je kolečka na rovině, stačí vzdálenost dvou bodů |
+| UI (životy, duše, vlna, Sukovy hlášky) | obyčejné HTML + CSS přes plátno | psát text v 3D je zbytečná práce |
+| Zvuk | zatím nic | děti si pak můžou samy nahrát |
+
+three.js je jediná závislost. Nic jiného se nepřidává.
+
+**Zvažoval jsem TypeScript a npm a nepoužil je.** Výsledkem má být složka, kterou
+jde poslat kamarádovi a otevřít — build krok mezi děti a jejich hru staví nástroj,
+který musí někdo udržovat. Hra vyjde kolem 1500 řádků v pěti souborech a tam se
+TypeScript nevyplatí; logika, kde bugy žijí, je v `rules.js` a tu kryje `node --test`.
+Až to přeroste pár tisíc řádků, přidat TypeScript jde kdykoliv a nic z toho,
+co bude hotové, se kvůli tomu nepřepisuje.
+
+## Jak se kreslí výstřižky
+- **Nasvícení žádné** (`MeshBasicMaterial`). Světlo by kresbám změnilo barvy, a ty jsou dětské.
+- Textury v sRGB, průhlednost přes `alphaTest` — ne míchání. Míchané průhledné plochy
+  se v 3D špatně řadí a prolínaly by se.
+- Výstřižky stojí kolmo na zemi a natáčejí se za kamerou jen kolem svislé osy.
+  Kamera je pevná, nakloněná shora na strom. Postavy se pohybují po zemi ve dvou směrech.
+
+## Výroba výstřižků
+Skript `tools/cutout.mjs` (node + ffmpeg, obojí už na stroji je).
+Papír spojený s okrajem fotky se zprůhlední, uzavřené plochy uvnitř obrysu zůstanou.
+Kolem kresby zůstane tenký bílý lem — vypadá to jako nálepka a je to záměr.
+
+**Ověřeno na skutečných kresbách:**
+- Luke, Anabeth → vyšli čistě, včetně obličeje a oblečení z holého papíru.
+- Jablka a duše ve výřezech → fungují jako samostatné kousky.
+- **Strom** se z původní kresby (IMG_1763) rozpadl — pastelka byla moc světlá.
+  Po obtažení černým linerem (IMG_1765) vyšel celistvý včetně koruny.
+- Skript si na listu **sám najde všechny samostatné kresby** a každou uloží
+  oříznutou natěsno. Z jednoho listu tak padne víc postav najednou.
+
+Pravidlo: co má **uzavřený obrys propiskou nebo fixou**, jde vystřihnout.
+Pastelkové šrafování ne — je světlé a nesouvislé.
+
+Druhá, méně zjevná podmínka je **rovné světlo při focení**. U stromu života měl
+papír v rohu jas 166, zatímco pastelka uprostřed 233 — kresba byla světlejší než
+prázdný papír jinde na listu. Žádný práh tohle nerozdělí. Viz `KRESBY.md`.
+
+Jablka a duše z pastelky vyříznout nejdou — nemají uzavřený obrys.
+Do první verze se kreslí kódem.
+
+## Ovládání
+Klávesnice i dotyk, obojí najednou.
+- **Počítač**: hráč 1 WASD + mezerník, hráč 2 šipky + Enter. Dva u jedné klávesnice.
+- **Tablet/telefon**: páčka na obrazovce + tlačítko útoku. Jeden hráč.
+- Přes Pointer Events, aby to byl jeden kód pro myš i prst.
+
+## Vývoj
+- Pravidla hry (vlny, Poklopovo oko, zásahy) v modulu, který **neimportuje three**.
+  Díky tomu se dají spustit testem `node --test` bez prohlížeče.
+- Lokální server přes `.claude/launch.json`.
+- Nasazení: složka se nahraje na GitHub Pages nebo itch.io. Nic se pro to nemění.
