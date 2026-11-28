@@ -47,7 +47,9 @@ nejdřív ukázat jako slepá ulička, to je dřív.
 
 ### M1 — Jeviště  ✅ hotovo
 Scéna, kamera, země, obloha. Všech třináct kousků stojí na svém místě.
-Pohled z boku jako u plošinovky, hrdina zabírá čtvrtinu výšky obrazovky.
+Pohled z boku jako u plošinovky, hrdina zabírá zhruba čtvrtinu výšky obrazovky.
+Kolem je generovaná noční krajina (`src/world.js`) — terén, les, měsíc, hvězdy —
+a kresby do ní vrhají stíny, takže v ní stojí a netrčí ve vzduchu.
 Velikosti v jedné tabulce (soubor, výška ve světě, stojí/leží, poloměr).
 Bažina leží naplocho na zemi, ostatní stojí.
 *Nic se nehýbe. Jde jen o to vidět, že to spolu vypadá dobře.*

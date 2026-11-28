@@ -48,6 +48,10 @@ export async function nactiKus(jmeno) {
   });
 
   const mesh = new THREE.Mesh(geo, mat);
+  // Kresba vrhá stín svého skutečného tvaru — proto se postavy nevznášejí.
+  // Měkké okraje (svit) stín nevrhají, vypadalo by to jako špína.
+  // Ležící kusy taky ne — stín těsně nad zemí dělá skvrny.
+  mesh.castShadow = !def.mekky && !def.lezi;
   if (def.lezi) mesh.rotation.x = -Math.PI / 2;
   mesh.userData.kus = jmeno;
   mesh.userData.stoji = !def.lezi;

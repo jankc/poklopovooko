@@ -10,8 +10,9 @@ odvozuje záběr kamery, ne naopak. Důsledek: na obrazovku se vejde asi 9,6 met
 šířky (12,8 na širokoúhlé). Celá aréna je tedy jedna obrazovka a nepřátelé do ní
 přicházejí zpoza okraje.
 
-Prostor zůstává 3D: kamera je blízko a má široký záběr, takže pozadí se propadá
-do dálky. Krkavčice se vznáší vzadu, bažina leží na zemi do perspektivy,
+Prostor je 3D a generovaný: noční krajina s terénem, lesem v dálce, měsícem
+a hvězdami. Kresby do ní vrhají stíny, takže v ní stojí.
+Kamera je blízko a má široký záběr, takže pozadí se propadá do dálky. Krkavčice se vznáší vzadu, bažina leží na zemi do perspektivy,
 výstřižky se natáčejí za kamerou jako papírové loutky na jevišti.
 
 ## Jádro

@@ -35,6 +35,20 @@ co bude hotové, se kvůli tomu nepřepisuje.
   že hrdina zabírá čtvrtinu výšky obrazovky, a z toho se odvodí fov. Jinak by
   stačilo hrábnout do fov a postavy by se potichu zmenšily.
 
+## Generované prostředí
+`src/world.js` staví noční krajinu kódem, žádné další assety: obloha s přechodem,
+hvězdy, měsíc, zvlněný terén z šumu, les jehlanů v dálce a rozhrkané kameny.
+Podél herní dráhy je terén srovnaný do roviny, aby po něm šlo chodit.
+
+Pravidlo, které drží celý vzhled pohromadě:
+**prostředí je nasvícené, kresby ne.** Prostředí má materiály reagující na světlo,
+výstřižky `MeshBasicMaterial`. Světlo se jich proto vůbec nedotkne a dětské barvy
+zůstanou, jaké jsou — ale **kresby přesto vrhají stín svého skutečného tvaru**,
+takže stojí v krajině a nevznášejí se nad ní.
+
+Měsíc je zdroj stínů. Jeho stínová kamera obepíná jen hřiště, ne celou krajinu,
+jinak by se rozlišení stínu rozteklo. `PCFSoftShadowMap` ve verzi 187 už neexistuje.
+
 ## Výroba výstřižků
 Skript `tools/cutout.mjs` (node + ffmpeg, obojí už na stroji je).
 Papír spojený s okrajem fotky se zprůhlední, uzavřené plochy uvnitř obrysu zůstanou.
