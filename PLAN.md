@@ -88,6 +88,15 @@ Ověřeno botem: dokonalý hráč, který oko **ignoruje**, prohraje 20× z 20.
 Poslušný vyhraje 20× z 20. Oko tedy není ozdoba.
 **Děti to zatím nehrály.**
 
+### Po první zpětné vazbě
+Výpad prý nevypadá jako boj (necháno), ale vadil **krátký dosah** a **chybějící skok**.
+Obojí doplněno, a hra tím dostala svislý rozměr: zásah platí, jen když se hrdina
+a nepřítel potkají i výškou. Z toho plyne, že jde přeskočit nepřítele, přeskočit
+jelenovu střelu i doskočit na ducha.
+
+Přibylo taky, že je **ubývající život vidět na samotném stromě** — vybledne,
+svěsí se, nakloní, mýtina kolem něj tmavne a při každém kousnutí sebou trhne.
+
 ### M5 — Dva hráči
 Výběr postavy, druhý hráč na téže klávesnici, nevybraná postava jako NPC parťák
 se svou prací (Luke drží stranu stromu, Anabeth hází sekeru).

@@ -1,7 +1,8 @@
 // M3 — pět vln. Strom má život, nepřátelé jdou po něm. Duch útočí střemhlav,
 // jelen střílí, bažina na okrajích láká a ubírá, jablka na stromě léčí.
 import * as THREE from 'three';
-import { pripravKusy, kus, oblukSeknuti, svitciStrela, kruhPohledu, natocKeKamere } from './stage.js';
+import { pripravKusy, kus, oblukSeknuti, svitciStrela, kruhPohledu, zarStromu,
+         natocKeKamere } from './stage.js';
 import { obloha, teren, les, kameny, svetla, OBZOR } from './world.js';
 import { novaHra, krok, seknuti, dosazitelny, vyskaNepritele,
          NASTAVENI, DRUHY, VLNY, POZICE_JABLEK } from './rules.js';
@@ -37,6 +38,10 @@ await pripravKusy(['luke', 'kostrc', 'duch', 'jelen', 'poklop', 'duse', 'jablko'
                    'strom', 'nahrobek', 'krkavcice', 'bazina']);
 
 // --- kulisy ---
+const zar = zarStromu();
+scene.add(zar);
+
+let meshStromu = null;
 for (const [jmeno, x, y, z] of [
   ['strom',      0,   -0.12, -1.2],
   ['nahrobek',  -5.0,  0,    -2.6],
@@ -50,7 +55,12 @@ for (const [jmeno, x, y, z] of [
   m.position.set(x, y, z);
   natocKeKamere(m, camera);
   scene.add(m);
+  if (jmeno === 'strom') meshStromu = m;
 }
+const BARVA_ZIVY = new THREE.Color(0xffffff);
+const BARVA_MRTVY = new THREE.Color(0x6a6054);   // vyschlé dřevo
+let predchoziZivot = null;
+let otresDo = 0;
 
 // --- hrající kusy ---
 const oblouk = oblukSeknuti();
@@ -70,7 +80,8 @@ const meshDusi = new Map();
 const meshStrel = new Map();
 
 let stav = novaHra();
-const ovl = ovladani([{ vlevo: ['KeyA', 'ArrowLeft'], vpravo: ['KeyD', 'ArrowRight'], utok: ['Space', 'Enter'] }]);
+const ovl = ovladani([{ vlevo: ['KeyA', 'ArrowLeft'], vpravo: ['KeyD', 'ArrowRight'],
+                        utok: ['Space', 'Enter'], skok: ['KeyW', 'ArrowUp'] }]);
 
 const hud = document.getElementById('hud');
 const pruhStromu = document.querySelector('#strom .pruh');
@@ -107,10 +118,15 @@ function srovnej() {
   const vypad = lezi ? null : seknuti(h, stav.cas);
   const posun = vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.45 * h.smer;
 
-  meshHrace.position.set(h.x + posun, jde ? Math.abs(Math.sin(stav.cas * 9)) * 0.07 : 0, 0);
+  const poskok = jde && h.y <= 0 ? Math.abs(Math.sin(stav.cas * 9)) * 0.07 : 0;
+  meshHrace.position.set(h.x + posun, h.y + poskok, 0);
+  const omamen = stav.cas < h.omamenDo;
   meshHrace.rotation.z = lezi
     ? h.smer * 1.35                                    // sražený leží na zemi
-    : (jde ? -h.smer * 0.05 : 0) + (vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.18 * -h.smer);
+    : omamen ? Math.sin(stav.cas * 13) * 0.12          // omámený se motá
+    : (jde ? -h.smer * 0.05 : 0)
+      + (vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.18 * -h.smer)
+      + (h.y > 0 ? -h.smer * 0.14 : 0);                // ve skoku se nakloní
   // Po zásahu bliká, ať je vidět, že je chvíli nezranitelný.
   meshHrace.visible = lezi || stav.cas >= h.nezranitelnyDo || Math.floor(stav.cas * 12) % 2 === 0;
   natocKeKamere(meshHrace, camera);
@@ -119,8 +135,8 @@ function srovnej() {
     oblouk.visible = false;
   } else {
     oblouk.visible = true;
-    oblouk.position.set(h.x + h.smer * 0.8, 1.0, 0.5);
-    const r = 0.85 + vypad * 0.35;
+    oblouk.position.set(h.x + h.smer * 0.95, h.y + 1.0, 0.5);
+    const r = 1.05 + vypad * 0.4;                      // odpovídá dosahu seknutí
     oblouk.scale.set(h.smer * r, r, 1);
     // Nejvíc je vidět uprostřed švihu, ne na začátku — jinak to zmizí dřív,
     // než si toho hráč všimne.
@@ -163,6 +179,8 @@ function srovnej() {
     m.rotation.z = Math.sin(stav.cas * 30 + s.id) * 0.1;
   });
 
+  srovnejStrom();
+
   // kruh na zemi pod Poklopem
   const boss = stav.neprately.find(n => DRUHY[n.druh].boss);
   const faze = boss ? stav.oko?.faze : null;
@@ -182,6 +200,28 @@ function srovnej() {
   });
 
   srovnejHud(h);
+}
+
+/**
+ * Strom není jen číslo v ukazateli. Jak mu ubývá života, vybledne do suchého
+ * dřeva, svěsí se, mýtina kolem něj tmavne — a při každém kousnutí sebou trhne.
+ */
+function srovnejStrom() {
+  const podil = Math.max(0, stav.zivotStromu) / NASTAVENI.zivotStromu;
+
+  if (predchoziZivot !== null && stav.zivotStromu < predchoziZivot) otresDo = stav.cas + 0.3;
+  predchoziZivot = stav.zivotStromu;
+
+  meshStromu.material.color.copy(BARVA_MRTVY).lerp(BARVA_ZIVY, podil);
+  meshStromu.scale.set(1, 0.92 + podil * 0.08, 1);      // svěsí se
+
+  const otres = stav.cas < otresDo ? (otresDo - stav.cas) / 0.3 : 0;
+  meshStromu.rotation.z = (1 - podil) * -0.035             // pomalu se naklání
+    + Math.sin(stav.cas * 58) * 0.045 * otres;            // trhnutí po kousnutí
+  meshStromu.position.x = Math.sin(stav.cas * 71) * 0.06 * otres;
+
+  zar.material.opacity = 0.1 + podil * 0.55;
+  zar.scale.setScalar(0.72 + podil * 0.28);
 }
 
 /** Udrží mesh pro každý prvek stavu: co přibylo, přidá; co zmizelo, odstraní. */
@@ -243,6 +283,8 @@ function znovu() {
     mapa.clear();
   }
   stav = novaHra();
+  predchoziZivot = null;
+  otresDo = 0;
   skonceniV = null;
   minuly = performance.now();
 }

@@ -124,6 +124,28 @@ export function svitciStrela() {
       map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 }
 
+/** Záře na zemi kolem stromu. Jak strom slábne, mýtina tmavne. */
+export function zarStromu() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  r.addColorStop(0.00, '#bfe9c8');
+  r.addColorStop(0.35, '#4f8f72');
+  r.addColorStop(1.00, '#16302a00');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.5, 7.5),
+    new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.02;
+  return mesh;
+}
+
 /** Kruh na zemi pod Poklopem — roste během varování, než se podívá. */
 export function kruhPohledu() {
   const mesh = new THREE.Mesh(

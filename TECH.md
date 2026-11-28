@@ -83,3 +83,21 @@ Klávesnice i dotyk, obojí najednou.
   Díky tomu se dají spustit testem `node --test` bez prohlížeče.
 - Lokální server přes `.claude/launch.json`.
 - Nasazení: složka se nahraje na GitHub Pages nebo itch.io. Nic se pro to nemění.
+
+## Poučení: vyvážení se měří, ne odhaduje
+`tools/bot.mjs` odehraje hru bez prohlížeče na pěti úrovních obratnosti
+a jedna z nich schválně ignoruje Poklopovo oko. Bez něj bych netušil:
+
+- že vlny nedělají stromu nic a všechno napětí leží na bossovi,
+- že jelen stojí mimo dosah hráče a vlna se nedá dohrát,
+- že hrdina sražený v bažině už nikdy nevstane.
+
+**A hlavně past, na kterou se jinak nepřijde.** Obtížnost hry se překlápěla
+z „nevyhratelné" na „neprohratelné" při změně rychlosti ducha z 2,5375 na 2,55 —
+rozdíl půl procenta. Příčinou byl časovač jeho střemhlavu: trefoval se do
+rezonance s dobou, za kterou doletí ke stromu. Žádné ladění čísel by to
+nespravilo, protože chyba nebyla v číslech. Duch proto klesá podle **polohy**,
+ne podle času, a od té doby se výsledky mění plynule.
+
+Pravidlo, které z toho plyne: **když se výsledek mění skokem, nelaď číslo —
+hledej rezonanci.**

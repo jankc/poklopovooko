@@ -35,6 +35,14 @@ a na světlém pozadí by zmizel.
 Na začátku se vybere **Luke, Anabeth, nebo oba** (dva hráči na jedné klávesnici).
 Nevybraná postava se objeví jako NPC parťák — každá postava je tak ve hře vždycky.
 
+## Pohyb
+Chůze doleva a doprava, **a skok**. Skok není ozdoba, dělá tři věci:
+přeskočí nepřítele na druhou stranu stromu, přeskočí jelenovu střelu,
+a dosáhne na ducha, dokud se vznáší.
+
+Hra proto zná i svislý rozměr: zásah platí jen tehdy, když se hrdina
+a nepřítel potkají i výškou. Z toho plyne všechno ostatní.
+
 ## Boj bez bojových póz
 Kresby žádnou bojovou pózu nemají a nepřekreslujeme je. Řeší se jako papírová loutka:
 
@@ -54,14 +62,17 @@ Kresby žádnou bojovou pózu nemají a nepřekreslujeme je. Řeší se jako pap
 
 ## Nepřátelé
 - **Kostrč** — chodí po zemi, pomalý, hodně jich je.
-- **Duch** — vznáší se ve výšce. Nahoře se na něj nedá dosáhnout, ale zároveň
-  nikomu neublíží. Nebezpečný je jen při střemhlavu — a to je přesně ta chvíle,
-  kdy jde seknout. (Jinak by byl nezasažitelný a škodil, což je na nic.)
+- **Duch** — vznáší se a **klesá podle toho, jak blízko je ke kmeni**: daleko letí
+  vysoko, u stromu je na zemi. Musí dolů, aby mohl kousnout, takže se vždycky dá
+  zasáhnout dřív, než uškodí. Kdo nechce čekat, vyskočí si na něj.
+  (Dřív klesal na časovač. To vytvářelo rezonaci s dobou jeho letu a obtížnost
+  celé hry pak visela na setinách jeho rychlosti — viz `TECH.md`.)
 - **Ohnivý jelen** — dojde na dostřel a tam se zastaví; dál už nejde, ale zůstane
   v dosahu hrdiny. Střílí lasery z očí a **kmen je zastaví**, takže se za něj dá schovat.
 - **Poklop** — boss, přichází sám po poslední vlně. Občas se rozhlédne a tehdy musí
-  hráč **zamrznout**: žádný pohyb, žádný útok. Kdo zmáčkne cokoliv, přijde o srdce
-  a stejně se nepohne. Mezi tím se na něj dá útočit. Neodhazuje se — je to závod
+  hráč **zamrznout**: žádný pohyb, žádný útok. Kdo zmáčkne cokoliv, přijde o srdce,
+  stejně se nepohne, a navíc zůstane chvíli **omámený** — oko je spirála, tedy
+  hypnóza. Ten ztracený čas je ten skutečný trest; samotné srdce je moc levné. Mezi tím se na něj dá útočit. Neodhazuje se — je to závod
   s životem stromu, ne zametání.
   „Dívá se" je stav celé hry, ne směr pohledu — kresba je zepředu a oko na ní otočit nejde.
   Varování asi vteřinu předem: Poklop se napřímí, zvětší, rozsvítí se kolem něj kruh.
@@ -69,7 +80,8 @@ Kresby žádnou bojovou pózu nemají a nepřekreslujeme je. Řeší se jako pap
 
 ## Sbírání
 - **Duše** — padají z poražených nepřátel. Body a skóre.
-- **Jablka** — rostou na stromě, dorůstají pomalu. Sebrané jablko = jeden život.
+- **Jablka** — rostou na stromě, dorůstají pomalu. Sebrané jablko = jeden život,
+  ale jen do výchozích tří. Nad ně ne.
 - **Bludičky** — svítí v bažině na konci dráhy a lákají ven. Kdo tam dojde, zapadne.
 
 ## Co v první verzi NENÍ
@@ -79,3 +91,9 @@ Tohle všechno se dá přidat potom — nic z toho není potřeba, aby hra byla 
 
 ## Kresby, které by se hodily (nic z toho neblokuje start)
 Oblouk seknutí · jablko a duše zvlášť, obtažené linerem · bojové pózy Luka a Anabeth
+
+## Jak je vidět, že strom umírá
+Ukazatel nahoře je jen číslo. Hlavní je sám strom: jak mu ubývá života,
+**vybledne do suchého dřeva, svěsí se, nakloní, a mýtina kolem něj tmavne** —
+strom je zdroj světla v té pasece. Při každém kousnutí sebou trhne.
+Na konci stojí v tmavé krajině tmavý a ohnutý.

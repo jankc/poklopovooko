@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NASTAVENI as N, DRUHY, VLNY, POZICE_JABLEK,
-  novaHra, krok, seknuti, dosazitelny, vyskaNepritele, rekni,
+  novaHra, krok, seknuti, dosazitelny, vyskaNepritele, stredNepritele, stredHrdiny, vyskySedi, rekni,
 } from '../src/rules.js';
 
 const DT = 1 / 60;
@@ -32,8 +32,6 @@ function pridej(s, druh, x, extra = {}) {
     odhozDo: 0, odhozSmer: 0,
     kousneV: 0,
     strelbaV: s.cas + (d.strilicKazdych ?? 0),
-    stremhlavDo: 0,
-    dalsiStremhlav: s.cas + (d.stremhlavKazdych ?? 0),
     ...extra,
   };
   s.neprately.push(n);
@@ -174,71 +172,161 @@ test('po konci hry krok už stav nemění', () => {
 
 // --- 4. duch je letec ---
 
-test('dosazitelny(): pozemní vždy, duch jen při střemhlavu', () => {
-  assert.equal(dosazitelny({ druh: 'kostrc', stremhlavDo: 0 }, 5), true);
-  assert.equal(dosazitelny({ druh: 'jelen', stremhlavDo: 0 }, 5), true);
-  assert.equal(dosazitelny({ druh: 'duch', stremhlavDo: 0 }, 5), false);
-  assert.equal(dosazitelny({ druh: 'duch', stremhlavDo: 6.5 }, 5), true);
-  assert.equal(dosazitelny({ druh: 'duch', stremhlavDo: 6.5 }, 7), false);
-});
-
-test('vyskaNepritele(): duch klesá při střemhlavu a pak je zase nahoře', () => {
-  const duch = { druh: 'duch', stremhlavDo: 10 };
+test('vyskaNepritele(): pozemní má pevnou výšku, duch ji plynule ztrácí blížením ke kmeni', () => {
   const d = DRUHY.duch;
-  assert.equal(vyskaNepritele({ druh: 'kostrc' }, 0), DRUHY.kostrc.vyska);
-  assert.equal(vyskaNepritele(duch, 11), d.vyska);                          // po střemhlavu
-  const uprostred = vyskaNepritele(duch, 10 - d.stremhlavTrva / 2);
-  assert.ok(uprostred > 0 && uprostred < d.vyska);
+  assert.equal(vyskaNepritele({ druh: 'kostrc', x: 3 }, 0), DRUHY.kostrc.vyska);
+  assert.equal(vyskaNepritele({ druh: 'jelen', x: 0.1 }, 0), DRUHY.jelen.vyska);
+  for (const strana of [1, -1]) {
+    const v = x => vyskaNepritele({ druh: 'duch', x: strana * x }, 0);
+    assert.equal(v(N.prichod), d.vyska);                // daleko: plná výška
+    assert.equal(v(d.klesaOd), d.vyska);
+    assert.equal(v(N.polomerKmene), 0);                 // u kmene: zem
+    assert.equal(v(0), 0);
+    assert.ok(Math.abs(v((N.polomerKmene + d.klesaOd) / 2) - d.vyska / 2) < 1e-9);
+    let predtim = Infinity;
+    for (let x = d.klesaOd; x > N.polomerKmene + 0.01; x -= 0.05) {
+      assert.ok(v(x) < predtim, `x = ${x}`);            // mezi tím ostře klesá
+      predtim = v(x);
+    }
+  }
 });
 
-test('vysoko letící duch nejde seknout, při střemhlavu ano', () => {
-  const { s, h } = hrdinaSeknuti();
-  const vysoko = pridej(s, 'duch', h.x + 0.8, { dalsiStremhlav: Infinity });
-  const dole = pridej(s, 'duch', h.x + 0.9, { dalsiStremhlav: Infinity, stremhlavDo: 5 });
-  krok(s, DT, [{ smer: 0, utok: true }]);
-  assert.equal(vysoko.zivot, DRUHY.duch.zivot);
-  assert.equal(dole.zivot, DRUHY.duch.zivot - 1);
+test('vyskaNepritele() ducha závisí jen na poloze, ne na čase', () => {
+  const n = { druh: 'duch', x: 1.5 };
+  assert.equal(vyskaNepritele(n, 0), vyskaNepritele(n, 123));
 });
 
-test('vysoko letící duch neubližuje stromu, při střemhlavu ano', () => {
+test('dosazitelny(): pozemní vždy, duch jen když je dost nízko (výška pod 0,9)', () => {
+  assert.equal(dosazitelny({ druh: 'kostrc', x: 3 }, 5), true);
+  assert.equal(dosazitelny({ druh: 'jelen', x: 3 }, 5), true);
+  assert.equal(dosazitelny({ druh: 'duch', x: N.prichod }, 5), false);
+  assert.equal(dosazitelny({ druh: 'duch', x: 2 }, 5), false);                   // výška 1,1
+  assert.equal(dosazitelny({ druh: 'duch', x: 1.2 }, 5), true);                  // výška 0,45
+  assert.equal(dosazitelny({ druh: 'duch', x: N.polomerKmene }, 5), true);
+});
+
+test('duch letí vysoko a klesá, až se blíží ke kmeni', () => {
   const s = nova();
-  pridej(s, 'duch', N.polomerKmene - 0.2, { dalsiStremhlav: Infinity });
-  kroky(s, 3);
+  const n = pridej(s, 'duch', N.prichod);
+  kroky(s, 1);
+  assert.equal(vyskaNepritele(n, s.cas), DRUHY.duch.vyska);   // pořád v plné výšce
+  assert.equal(dosazitelny(n, s.cas), false);
+  kroky(s, 1);
+  assert.ok(vyskaNepritele(n, s.cas) < DRUHY.duch.vyska);
+  assert.equal(dosazitelny(n, s.cas), true);
+});
+
+test('duch daleko od kmene nejde seknout ze země, ve výskoku ano; u kmene i ze země', () => {
+  // [x hrdiny, jeho výška nad zemí, zasáhne?] — duch stojí 0,8 před hrdinou
+  for (const [x, y, zasah] of [[2, 0, false], [2, 0.5, true], [-0.4, 0, true]]) {
+    const { s, h } = hrdinaSeknuti(x, 1);
+    h.y = y;
+    const n = pridej(s, 'duch', h.x + 0.8);
+    krok(s, DT, [{ smer: 0, utok: true }]);
+    assert.equal(n.zivot, DRUHY.duch.zivot - (zasah ? 1 : 0), `x ${x}, y ${y}`);
+  }
+});
+
+test('duch daleko od kmene neubližuje stromu, u kmene ano', () => {
+  const s = nova();
+  pridej(s, 'duch', N.prichod);
+  kroky(s, 0.5);
   assert.equal(s.zivotStromu, N.zivotStromu);
 
   const t = nova();
-  pridej(t, 'duch', N.polomerKmene - 0.2, { dalsiStremhlav: Infinity, stremhlavDo: 5 });
+  pridej(t, 'duch', N.polomerKmene - 0.2);
   kroky(t, 0.5);
   assert.ok(t.zivotStromu < N.zivotStromu);
 });
 
-test('vysoko letící duch neubližuje hrdinovi, při střemhlavu ano', () => {
-  for (const [extra, srdce] of [
-    [{}, N.srdceNaStart],
-    [{ stremhlavDo: 5 }, N.srdceNaStart - 1],
+test('vysoko letící duch neubližuje hrdinovi, nízký ano', () => {
+  for (const [duchX, hracX, srdce] of [
+    [N.prichod - 3.6, 2.3, N.srdceNaStart],              // x 2,6: plná výška
+    [1.6, 1.3, N.srdceNaStart - 1],                      // výška 0,78
   ]) {
     const s = nova();
+    s.jablka.forEach(j => { j.zraleOd = Infinity; });    // jablko ať srdce nevrací
     const h = s.hraci[0];
-    h.x = 2;                                           // mimo dosah jablek
-    pridej(s, 'duch', h.x + 0.3, { dalsiStremhlav: Infinity, ...extra });
+    h.x = hracX;
+    pridej(s, 'duch', duchX);
     kroky(s, 0.5);
-    assert.equal(h.srdce, srdce);
+    assert.equal(h.srdce, srdce, `duch na ${duchX}`);
   }
 });
 
-test('duch se spouští střemhlav každých stremhlavKazdych', () => {
-  const k = DRUHY.duch.stremhlavKazdych;
-  const t = DRUHY.duch.stremhlavTrva;
+// --- 4b. svislý rozměr: skok ---
+
+test('seknutí ve výskoku dosáhne výš: stredNepritele, stredHrdiny a vyskySedi', () => {
+  const duch = { druh: 'duch', x: 3 };
+  const h = { y: 0 };
+  assert.equal(stredNepritele(duch, 0), DRUHY.duch.vyska + DRUHY.duch.polovicniVyska);
+  assert.equal(stredHrdiny(h), N.vyskaHrdiny / 2);
+  assert.equal(vyskySedi(duch, h, 0), false);
+  h.y = 0.5;
+  assert.equal(vyskySedi(duch, h, 0), true);
+  assert.equal(vyskySedi({ druh: 'kostrc', x: 3 }, { y: 0 }, 0), true);
+});
+
+test('skok ze země dá hrdinovi vzlet, vystoupá zhruba na skokRychlost²/2g a spadne zpět na zem', () => {
   const s = nova();
-  const n = pridej(s, 'duch', N.prichod);
-  kroky(s, k - 0.1);
-  assert.equal(dosazitelny(n, s.cas), false);
+  const h = s.hraci[0];
+  krok(s, DT, [{ smer: 0, utok: false, skok: true }]);
+  assert.ok(h.vy > 0);
+  assert.ok(h.y > 0);
+  let nejvys = h.y;
+  for (let i = 0; i < 2 * 60; i++) {
+    krok(s, DT, [nic]);
+    nejvys = Math.max(nejvys, h.y);
+    if (h.y === 0) break;
+  }
+  const ocekavano = N.skokRychlost ** 2 / (2 * N.gravitace);
+  assert.ok(Math.abs(nejvys - ocekavano) < 0.1, `výška ${nejvys}`);
+  assert.equal(h.y, 0);
+  assert.equal(h.vy, 0);
+});
+
+test('bez skoku hrdina zůstává na zemi', () => {
+  const s = nova();
+  kroky(s, 1);
+  assert.equal(s.hraci[0].y, 0);
+  assert.equal(s.hraci[0].vy, 0);
+});
+
+test('druhý skok ve vzduchu nic neudělá', () => {
+  const s = nova();
+  const h = s.hraci[0];
+  krok(s, DT, [{ smer: 0, utok: false, skok: true }]);
   kroky(s, 0.2);
-  assert.equal(dosazitelny(n, s.cas), true);           // střemhlav právě běží
-  kroky(s, t);
-  assert.equal(dosazitelny(n, s.cas), false);          // skončil
-  kroky(s, k - t);
-  assert.equal(dosazitelny(n, s.cas), true);           // druhý střemhlav
+  assert.ok(h.y > 0);
+  const vyOcekavano = h.vy - N.gravitace * DT;           // jen gravitace, žádný nový vzlet
+  krok(s, DT, [{ smer: 0, utok: false, skok: true }]);
+  assert.ok(Math.abs(h.vy - vyOcekavano) < 1e-9);
+});
+
+test('nepřítel na zemi neublíží hrdinovi, který je ve výskoku dost vysoko', () => {
+  const { s, h } = sDotykem();
+  s.jablka.forEach(j => { j.zraleOd = Infinity; });
+  h.y = 1.19;                                            // těsně pod vrcholem skoku
+  krok(s, DT, [nic]);
+  assert.equal(h.srdce, N.srdceNaStart);
+
+  const t = sDotykem();                                  // stejně, ale na zemi
+  krok(t.s, DT, [nic]);
+  assert.equal(t.h.srdce, N.srdceNaStart - 1);
+});
+
+test('jelenova střela mine hrdinu ve výskoku a na zemi ho zasáhne', () => {
+  const vyska = DRUHY.jelen.vyska * 0.8;                 // jak ji jelen vystřelí
+  for (const [y, srdce] of [[1.2, N.srdceNaStart], [0, N.srdceNaStart - 1]]) {
+    const s = nova();
+    const h = s.hraci[0];
+    h.x = 2;                                             // mimo dosah jablek
+    h.y = y;
+    s.strely.push({ id: 1, x: 2.55, smer: -1, vyska });
+    kroky(s, 0.5);
+    assert.equal(s.strely.length, 0, `y ${y}: střela proletěla`);
+    assert.equal(h.srdce, srdce, `y ${y}`);
+  }
 });
 
 // --- 5. jelen ---
@@ -496,7 +584,7 @@ test('hrdina na startu (plná srdce) si jablka neutrhne', () => {
 for (const druh of Object.keys(DRUHY)) {
   test(`zabitý ${druh} nechá tolik duší, kolik má DRUHY.${druh}.duse`, () => {
     const { s, h } = hrdinaSeknuti();
-    pridej(s, druh, h.x + 0.8, { zivot: 1, stremhlavDo: Infinity });
+    pridej(s, druh, h.x + 0.8, { zivot: 1 });
     krok(s, DT, [{ smer: 0, utok: true }]);
     assert.equal(s.neprately.length, 0);
     assert.equal(s.duse.length, DRUHY[druh].duse);
@@ -726,6 +814,22 @@ test('během dívání hrdina s prázdným vstupem o srdce nepřijde', () => {
   const { s, h } = sOkem('diva');
   kroky(s, 1.5);
   assert.equal(h.srdce, N.srdceNaStart);
+});
+
+test('přistižený hrdina je omámený omameni: vstup nic nedělá, i když oko přejde do klidu', () => {
+  const { s, h, kostrc } = sOkem('diva');
+  krok(s, DT, [{ smer: 1, utok: false }]);
+  assert.equal(h.srdce, N.srdceNaStart - 1);
+  assert.ok(Math.abs(h.omamenDo - (s.cas + N.omameni)) < 1e-9);
+  s.oko = { faze: 'klid', do: s.cas + 100 };           // Poklop se už nedívá
+  kroky(s, N.omameni - 0.1, { smer: 1, utok: true, skok: true });
+  assert.equal(h.x, -3);
+  assert.equal(h.y, 0);
+  assert.equal(h.sekalOd, -99);
+  assert.equal(kostrc.zivot, DRUHY.kostrc.zivot);
+  kroky(s, 0.2);                                       // omámení vypršelo
+  krok(s, DT, [{ smer: 1, utok: false }]);
+  assert.ok(h.x > -3);
 });
 
 for (const faze of ['klid', 'varovani']) {

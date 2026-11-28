@@ -18,7 +18,15 @@ export const NASTAVENI = {
   rychlostVBazine: 1.5,
   bazinaKazdych: 1.6,         // jak často bažina ubere srdce
 
-  dosahSeknuti: 1.05,
+  vyskaHrdiny: 1.8,
+  // Výskok 1,62 m. Níž to nejde: aby hrdina přeskočil Kostrče, musí se dostat
+  // nad 1,1 m, a při nižším skoku je to okno jen dvě desetiny vteřiny — skok
+  // by působil, jako že nefunguje.
+  skokRychlost: 7.2,
+  gravitace: 16,
+  dosahSvisle: 1.15,          // jak daleko nad sebe a pod sebe hrdina dosáhne
+
+  dosahSeknuti: 1.45,
   trvaniSeknuti: 0.22,
   prodlevaSeknuti: 0.42,
   dosahDotyku: 0.42,
@@ -37,7 +45,7 @@ export const NASTAVENI = {
   dorustJablka: 13,
 
   rychlostStrely: 5.5,
-  prodlevaMeziVlnami: 3.5,
+  prodlevaMeziVlnami: 2.5,
 
   // Poklopovo oko. Kresba je zepředu a oko se na ní otočit nedá, takže
   // "dívá se" je stav celé hry, ne směr pohledu. Varování musí být dost
@@ -45,38 +53,52 @@ export const NASTAVENI = {
   okoKlid: 3.4,
   okoVarovani: 1.2,
   okoDiva: 2.0,
+  omameni: 1.1,               // jak dlouho hrdina po přistižení nic nezmůže
 };
 
 /** Druhy nepřátel. `letec` je ve vzduchu a dá se zasáhnout jen při střemhlavu. */
+// Rychlosti jsou vyladěné botem, ne odhadnuté: při 1,75 vyhraje zkušený hráč
+// vždy, průměrný většinou, nepozorný občas a ten, kdo ignoruje Poklopovo oko,
+// nikdy. Při 2,05 už nestíhá skoro nikdo. Měnit je znamená znovu změřit.
+//
 // `polomer` je poloviční šířka těla. U drobných nepřátel je nula a počítá se
 // s nimi jako s body — na tom stojí celé vyvážení. Má ho jen Poklop, který je
 // přes dva a půl metru široký a jinak by do něj šlo seknout, jen když na něm stojíš.
 export const DRUHY = {
-  kostrc: { zivot: 2, rychlost: 1.15, duse: 1, vyska: 0, polomer: 0 },
-  duch:   { zivot: 2, rychlost: 1.7,  duse: 2, vyska: 1.6, polomer: 0, letec: true,
-            stremhlavKazdych: 2.8, stremhlavTrva: 1.0 },
+  kostrc: { zivot: 2, rychlost: 1.75, duse: 1, vyska: 0,   polovicniVyska: 0.85, polomer: 0 },
+  // Duch neklesá na časovač, ale podle toho, jak blízko je ke stromu: musí
+  // dolů, aby mohl kousnout, takže se vždycky dá zasáhnout dřív, než uškodí.
+  // Časovač tu byl a vytvářel rezonanci s dobou letu — obtížnost celé hry pak
+  // visela na setinách jeho rychlosti.
+  duch:   { zivot: 2, rychlost: 2.55, duse: 2, vyska: 1.6, polovicniVyska: 0.7,  polomer: 0,
+            letec: true, klesaOd: 2.6 },
   // Jelen dojde na dostřel a tam se zastaví. Musí zůstat v dosahu hrdiny,
   // jinak by se vlna nedala dohrát — stál by za okrajem dráhy.
-  jelen:  { zivot: 3, rychlost: 1.0,  duse: 3, vyska: 1.8, polomer: 0, strelec: true,
+  // Jelen se vznáší nízko, aby na něj hrdina dosáhl ze země, a střílí v úrovni
+  // hrudi — tedy tak, že se jeho střela dá přeskočit.
+  jelen:  { zivot: 3, rychlost: 1.0,  duse: 3, vyska: 1.0, polovicniVyska: 0.75, polomer: 0, strelec: true,
             strilicKazdych: 2.3, zastavNa: 3.4 },
   // Poklop se neodhazuje. Při čtrnácti zásazích by ho odhoz odsunul rychleji,
   // než sám jde, a souboj by se změnil v zametání. Je to závod s životem stromu.
-  poklop: { zivot: 14, rychlost: 0.5, duse: 8, vyska: 0, polomer: 1.25, boss: true },
+  poklop: { zivot: 14, rychlost: 0.5, duse: 8, vyska: 0, polovicniVyska: 1.8, polomer: 1.25, boss: true },
 };
 
 /** Vlny: [druh, kdy od začátku vlny]. Strana se střídá, ať je to předvídatelné. */
 export const VLNY = [
   { hlaska: 'Jdou po stromu, ne po tobě. Drž je dál!',
-    spawny: [['kostrc', 0], ['kostrc', 2.0], ['kostrc', 4.0]] },
-  { hlaska: 'Pozor, duch! Ve vzduchu ho nesekneš — až když se spustí dolů.',
-    spawny: [['kostrc', 0], ['duch', 1.4], ['kostrc', 3.0], ['duch', 5.0]] },
-  { hlaska: 'Jelen střílí z očí. Schovej se za kmen!',
-    spawny: [['jelen', 0], ['kostrc', 1.6], ['kostrc', 3.2], ['kostrc', 4.8]] },
+    spawny: [['kostrc', 0], ['kostrc', 1.4], ['kostrc', 2.8], ['kostrc', 4.2]] },
+  { hlaska: 'Pozor, duch! Ve vzduchu na něj musíš vyskočit.',
+    spawny: [['kostrc', 0], ['duch', 0.8], ['kostrc', 1.8], ['duch', 2.8], ['kostrc', 3.8]] },
+  { hlaska: 'Jelen střílí z očí. Schovej se za kmen, nebo to přeskoč!',
+    spawny: [['jelen', 0], ['kostrc', 0.8], ['kostrc', 1.8], ['duch', 2.6],
+             ['kostrc', 3.4], ['jelen', 4.4]] },
   { hlaska: 'Do bažiny nelez, ať tě bludičky lákají sebevíc.',
-    spawny: [['duch', 0], ['kostrc', 1.2], ['jelen', 2.4], ['kostrc', 3.6], ['duch', 5.0]] },
+    spawny: [['duch', 0], ['kostrc', 0.7], ['jelen', 1.4], ['kostrc', 2.1],
+             ['duch', 2.8], ['kostrc', 3.5], ['kostrc', 4.2]] },
   { hlaska: 'Poslední vlna. Utrhni si jablko, bude se hodit.',
-    spawny: [['kostrc', 0], ['duch', 1.0], ['kostrc', 2.0], ['jelen', 3.0],
-             ['kostrc', 4.0], ['duch', 5.2], ['kostrc', 6.2]] },
+    spawny: [['kostrc', 0], ['duch', 0.6], ['kostrc', 1.2], ['jelen', 1.8],
+             ['kostrc', 2.4], ['duch', 3.0], ['kostrc', 3.6], ['jelen', 4.2],
+             ['kostrc', 4.8]] },
 ];
 
 /** Kde na stromě visí jablka (x, y) vůči kmeni. */
@@ -111,10 +133,11 @@ export function novaHra() {
 
 function novyHrac(x) {
   return {
-    id: id(), x, smer: 1,
+    id: id(), x, y: 0, vy: 0, smer: 1,
     srdce: NASTAVENI.srdceNaStart,
     sekalOd: -99,
     nezranitelnyDo: 0,
+    omamenDo: 0,                // po přistižení Poklopovým okem
     leziDo: 0,                  // dokud leží, neovládá se
     bazinaOd: null,             // kdy naposled bažina ubrala
   };
@@ -126,20 +149,34 @@ export function seknuti(hrac, cas) {
   return t >= 0 && t <= 1 ? t : null;
 }
 
-/** Je nepřítel právě dole, kde na něj hrdina dosáhne? */
-export function dosazitelny(n, cas) {
-  const d = DRUHY[n.druh];
-  if (!d.letec) return true;
-  return cas < n.stremhlavDo;
+/** Střed těla nepřítele nad zemí — podle toho se měří, jestli na něj hrdina dosáhne. */
+export function stredNepritele(n, cas) {
+  return vyskaNepritele(n, cas) + DRUHY[n.druh].polovicniVyska;
 }
 
-/** Výška nepřítele nad zemí — letec klesá při střemhlavu. */
+/** Střed těla hrdiny nad zemí. Ve výskoku je výš, a tím dosáhne jinam. */
+export function stredHrdiny(h) {
+  return h.y + NASTAVENI.vyskaHrdiny / 2;
+}
+
+/** Dosáhnou na sebe svisle? Platí pro seknutí i pro to, kdo komu ublíží. */
+export function vyskySedi(n, h, cas) {
+  return Math.abs(stredNepritele(n, cas) - stredHrdiny(h)) < NASTAVENI.dosahSvisle;
+}
+
+/** Je duch dost nízko, aby mohl ublížit? (Zasáhnout se dá i výskokem.) */
+export function dosazitelny(n, cas) {
+  if (!DRUHY[n.druh].letec) return true;
+  return vyskaNepritele(n, cas) < 0.9;
+}
+
+/** Výška nepřítele nad zemí. Letec klesá, jak se blíží ke kmeni. */
 export function vyskaNepritele(n, cas) {
   const d = DRUHY[n.druh];
   if (!d.letec) return d.vyska;
-  if (cas >= n.stremhlavDo) return d.vyska;
-  const t = (n.stremhlavDo - cas) / d.stremhlavTrva;   // 1 → 0 během klesání
-  return d.vyska * (0.15 + 0.85 * (1 - Math.sin(t * Math.PI)));
+  const od = NASTAVENI.polomerKmene;
+  const podil = (Math.abs(n.x) - od) / (d.klesaOd - od);
+  return d.vyska * Math.max(0, Math.min(1, podil));
 }
 
 export function rekni(stav, text, trvani = 4) {
@@ -232,6 +269,10 @@ function vlny(stav) {
 function prichod(stav, druh) {
   const d = DRUHY[druh];
   const zleva = stav.spawnuCelkem % 2 === 0;
+  // Rozfázování první střelby jelenů, ať nepálí všichni naráz. Zlatý řez dává
+  // dobře rozprostřené hodnoty a přitom je to předvídatelné, takže testy
+  // nepotřebují náhodu.
+  const rozfaze = (stav.spawnuCelkem * 0.6180339887) % 1;
   stav.spawnuCelkem += 1;
   stav.neprately.push({
     id: id(), druh,
@@ -240,9 +281,7 @@ function prichod(stav, druh) {
     zivot: d.zivot,
     odhozDo: 0, odhozSmer: 0,
     kousneV: 0,
-    strelbaV: stav.cas + (d.strilicKazdych ?? 0),
-    stremhlavDo: 0,
-    dalsiStremhlav: stav.cas + (d.stremhlavKazdych ?? 0),
+    strelbaV: stav.cas + (d.strilicKazdych ?? 0) * (0.5 + rozfaze * 0.8),
   });
 }
 
@@ -264,12 +303,25 @@ function hraci(stav, dt, vstupy) {
 
     const v = vstupy[i] ?? { smer: 0, utok: false };
 
-    // Poklop se dívá: kdo se pohne nebo sekne, přijde o srdce — a ten pohyb
-    // se stejně neprovede. Kdyby se provedl, srdce by si hráč koupil jako
-    // vstupenku k volnému bušení. Seknutí rozjeté při varování se netrestá.
+    // Oko je spirála, tedy hypnóza. Kdo se při pohledu pohne, přijde o srdce
+    // A ZŮSTANE chvíli omámený — ten ztracený čas je ten skutečný trest.
+    // Bez něj stojí ignorování oka jen srdce, a srdcí je dost.
     if (stav.oko?.faze === 'diva') {
-      if (v.smer !== 0 || v.utok) ubliz(stav, h);
+      if ((v.smer !== 0 || v.utok || v.skok) && stav.cas >= h.omamenDo) {
+        ubliz(stav, h);
+        h.omamenDo = stav.cas + N.omameni;
+        rekni(stav, 'Spirála tě chytila!', 1.6);
+      }
       return;
+    }
+    if (stav.cas < h.omamenDo) return;             // ještě omámený
+
+    // skok a pád
+    if (v.skok && h.y <= 0) h.vy = N.skokRychlost;
+    if (h.vy !== 0 || h.y > 0) {
+      h.y += h.vy * dt;
+      h.vy -= N.gravitace * dt;
+      if (h.y <= 0) { h.y = 0; h.vy = 0; }
     }
 
     const vBazine = Math.abs(h.x) > N.bazinaOd;
@@ -293,7 +345,9 @@ function hraci(stav, dt, vstupy) {
     if (v.utok && stav.cas - h.sekalOd >= N.prodlevaSeknuti) {
       h.sekalOd = stav.cas;
       for (const n of stav.neprately) {
-        if (!dosazitelny(n, stav.cas)) continue;      // letec vysoko se netrefí
+        // Na ducha ve výšce se dá dosáhnout výskokem — proto se tu měří výšky
+        // a ne jen to, jestli zrovna klesá.
+        if (!vyskySedi(n, h, stav.cas)) continue;
         const r = DRUHY[n.druh].polomer;
         const rozdil = (n.x - h.x) * h.smer;          // kladné = před hrdinou
         // Jen dopředu, ale počítá se okraj těla, ne střed — jinak by Poklop
@@ -343,11 +397,6 @@ function nepratele(stav, dt) {
 
     if (stav.cas < n.odhozDo) { n.x += n.odhozSmer * 3.2 * dt; continue; }
 
-    if (d.letec && stav.cas >= n.dalsiStremhlav) {
-      n.stremhlavDo = stav.cas + d.stremhlavTrva;
-      n.dalsiStremhlav = stav.cas + d.stremhlavKazdych;
-    }
-
     if (d.strelec) {
       if (vzdalenost(n.x, 0) > d.zastavNa) {          // ještě přichází
         n.smer = Math.sign(0 - n.x) || n.smer;
@@ -367,6 +416,7 @@ function nepratele(stav, dt) {
     // k hrdinovi, který stojí v cestě, jinak ke stromu
     const prekazka = muzeUblizit && stav.oko?.faze !== 'diva' && stav.hraci.find(h =>
       h.srdce > 0 && vzdalenost(h.x, n.x) <= N.dosahDotyku + d.polomer &&
+      vyskySedi(n, h, stav.cas) &&                    // ve výskoku se dá přeskočit
       Math.sign(h.x - n.x) === n.smer);
 
     if (prekazka) {
@@ -407,7 +457,8 @@ function strely(stav, dt) {
     if (Math.abs(s.x) > N.prichod + 1) return false;
     // Kmen střelu zastaví — proto se za něj dá schovat.
     if (vzdalenost(s.x, 0) < N.polomerKmene * 0.55) return false;
-    const zasah = stav.hraci.find(h => h.srdce > 0 && vzdalenost(h.x, s.x) < 0.5);
+    const zasah = stav.hraci.find(h => h.srdce > 0 && vzdalenost(h.x, s.x) < 0.5 &&
+      Math.abs(stredHrdiny(h) - s.vyska) < 0.9);      // ve výskoku proletí pod ním
     if (zasah) { ubliz(stav, zasah); return false; }
     return true;
   });
