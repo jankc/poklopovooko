@@ -26,8 +26,14 @@ co bude hotové, se kvůli tomu nepřepisuje.
 - **Nasvícení žádné** (`MeshBasicMaterial`). Světlo by kresbám změnilo barvy, a ty jsou dětské.
 - Textury v sRGB, průhlednost přes `alphaTest` — ne míchání. Míchané průhledné plochy
   se v 3D špatně řadí a prolínaly by se.
-- Výstřižky stojí kolmo na zemi a natáčejí se za kamerou jen kolem svislé osy.
-  Kamera je pevná, nakloněná shora na strom. Postavy se pohybují po zemi ve dvou směrech.
+- Výstřižky stojí kolmo na zemi a natáčejí se za kamerou jen kolem svislé osy —
+  papírové loutky na jevišti.
+- **Pohled je z boku** a postavy se pohybují po přímce. Kamera je blízko (7,6 m)
+  se širokým záběrem místo daleko s úzkým: při stejné velikosti hrdiny to dá
+  mnohem silnější perspektivu, takže scéna má hloubku a ne jen vrstvy.
+- **Záběr kamery se počítá z velikosti hrdiny, ne naopak.** V kódu je zapsané,
+  že hrdina zabírá čtvrtinu výšky obrazovky, a z toho se odvodí fov. Jinak by
+  stačilo hrábnout do fov a postavy by se potichu zmenšily.
 
 ## Výroba výstřižků
 Skript `tools/cutout.mjs` (node + ffmpeg, obojí už na stroji je).

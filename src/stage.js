@@ -6,7 +6,7 @@ import * as THREE from 'three';
 // mekky  = má měkké okraje (svit) → kreslí se průhledností, ne ostrým ořezem
 // polomer = poloměr pro srážky; zatím se nepoužívá, čeká na M2
 export const KUSY = {
-  strom:          { file: 'strom.png',          vyska: 9.0, polomer: 1.7 },
+  strom:          { file: 'strom.png',          vyska: 5.2, polomer: 1.0 },
   luke:           { file: 'luke.png',           vyska: 1.8, polomer: 0.4 },
   anabeth:        { file: 'anabeth.png',        vyska: 1.6, polomer: 0.4 },
   krkavcice:      { file: 'krkavcice.png',      vyska: 1.9, polomer: 0.5 },
@@ -14,10 +14,10 @@ export const KUSY = {
   kostrc:         { file: 'kostrc.png',         vyska: 1.7, polomer: 0.4 },
   duch:           { file: 'duch.png',           vyska: 1.4, polomer: 0.4 },
   jelen:          { file: 'jelen.png',          vyska: 1.5, polomer: 0.5 },
-  bazina:         { file: 'bazina.png',         vyska: 5.0, polomer: 0,   lezi: true },
+  bazina:         { file: 'bazina.png',         vyska: 3.0, polomer: 0,   lezi: true },
   nahrobek:       { file: 'duch-nahrobek.png',  vyska: 1.6, polomer: 0.5 },
-  jablko:         { file: 'jablko.png',         vyska: 0.7, polomer: 0.3 },
-  duse:           { file: 'duse.png',           vyska: 1.0, polomer: 0.3, mekky: true },
+  jablko:         { file: 'jablko.png',         vyska: 0.38, polomer: 0.2 },
+  duse:           { file: 'duse.png',           vyska: 0.6, polomer: 0.25, mekky: true },
 };
 
 const loader = new THREE.TextureLoader();
@@ -54,7 +54,11 @@ export async function nactiKus(jmeno) {
   return mesh;
 }
 
-/** Otočí stojící kusy čelem ke kameře (jen kolem svislé osy — pořád stojí). */
+/**
+ * Otočí stojící kus čelem ke kameře — jen kolem svislé osy, takže pořád stojí
+ * na zemi. Papírová loutka na jevišti: ať se kamera hne kamkoliv, kresba je
+ * vidět zpředu, ale její místo v prostoru zůstává.
+ */
 export function natocKeKamere(mesh, kamera) {
   if (!mesh.userData.stoji) return;
   mesh.rotation.y = Math.atan2(

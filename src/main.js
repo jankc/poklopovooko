@@ -1,27 +1,33 @@
-// M1 — jeviště. Scéna, kamera, země, obloha a všechny výstřižky na svých místech.
+// M1 — jeviště. Pohled z boku jako u plošinovky: kresby jsou velké,
+// strom stojí uprostřed a hraje se po přímce doleva a doprava.
 // Zatím se nic nehýbe; jde o to vidět, jestli to spolu vypadá dobře.
 import * as THREE from 'three';
-import { KUSY, nactiKus, natocKeKamere } from './stage.js';
+import { nactiKus, natocKeKamere } from './stage.js';
 
-const NOC = 0x0d131c;        // obloha
-const ARENA = 15;            // poloměr hřiště
+const NOC = 0x0d131c;
 
-// kde co stojí: [kus, x, z, y]  (y jen pro to, co se vznáší)
+// Kde co stojí: [kus, x, y, z]
+// x  = po přímce, po které se chodí (doleva záporné)
+// y  = nad zemí (jen pro to, co se vznáší)
+// z  = hloubka: 0 je herní dráha, záporné je pozadí
 const SCENA = [
-  ['strom',      0,    0],
-  ['luke',      -3.2,  6.5],
-  ['anabeth',    3.2,  6.5],
-  ['kostrc',    -8.5,  1.5],
-  ['poklop',     8.0, -4.0],
-  ['krkavcice', -7.5, -7.5],
-  ['duch',       9.5,  2.5, 1.4],
-  ['jelen',     -7.0, -9.5, 2.2],
-  ['nahrobek', -10.5, -3.0],
-  ['bazina',    11.0,  2.5],
-  ['jablko',    -1.3,  0.9, 6.2],
-  ['jablko',     1.6,  0.7, 5.4],
-  ['duse',       3.0,  3.0, 1.9],
-  ['duse',      -4.2,  1.0, 2.4],
+  // pozadí
+  ['krkavcice', -3.2,  4.0, -7.0],   // vznáší se vzadu a posílá vlny
+  ['nahrobek',  -4.8,  0,   -2.5],
+  ['jelen',     -3.9,  2.4, -3.0],
+  // herní dráha
+  ['kostrc',    -3.6,  0,    0],
+  ['luke',      -2.0,  0,    0.3],
+  ['strom',      0.3,  0,   -1.2],
+  ['anabeth',    2.0,  0,    0.3],
+  ['poklop',     3.7,  0,   -0.5],
+  ['bazina',     4.8,  0,    0.8],
+  // vznášející se drobnosti
+  ['duch',      -1.0,  3.4,  0.8],
+  ['jablko',    -0.3,  3.4, -1.0],
+  ['jablko',     1.2,  3.0, -1.0],
+  ['duse',       1.0,  1.0,  0.5],
+  ['duse',      -2.9,  1.3,  0.4],
 ];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -30,18 +36,32 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(NOC);
-// Mlha až daleko za arénou — kamera je od středu ~24, takže bližší mlha
-// by ztmavila celou scénu. Ztrácí se jen vzdálený okraj země.
-scene.fog = new THREE.Fog(NOC, 42, 85);
+// Kamera stojí 7,6 od dráhy, takže mlha musí začít až za ní —
+// jinak ztmavne celá scéna (stalo se).
+scene.fog = new THREE.Fog(NOC, 16, 46);
 
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
-camera.position.set(0, 11.5, 21);
-camera.lookAt(0, 3.2, 0);
+// Jak velký je hrdina na obrazovce, je pravidlo, ne náhoda: zabere svisle
+// aspoň pětinu výšky. Z toho se spočítá záběr kamery, ne naopak — jinak
+// by stačilo hrábnout do fov a postavy by se potichu zmenšily.
+const VYSKA_HRDINY = 1.8;            // metry, shodné s tabulkou v stage.js
+const PODIL_HRDINY = 0.25;           // podíl výšky obrazovky — čtvrtina, a níž ne
+// Kamera je blízko a záběr široký. Při stejné velikosti hrdiny to dává
+// mnohem silnější perspektivu než vzdálená kamera s úzkým záběrem:
+// pozadí se propadá do dálky a scéna má hloubku, ne jen vrstvy.
+const VZDALENOST = 7.6;              // kamera od herní dráhy
+if (PODIL_HRDINY < 1 / 4) throw new Error('hrdina by byl menší než čtvrtina obrazovky');
+
+const viditelnaVyska = VYSKA_HRDINY / PODIL_HRDINY;
+const fov = 2 * Math.atan(viditelnaVyska / 2 / VZDALENOST) * 180 / Math.PI;
+
+const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 200);
+camera.position.set(0, 3.4, VZDALENOST);
+camera.lookAt(0.3, 2.0, 0);         // sklon dolů, ať je vidět země a bažina na ní
 
 scene.add(zeme());
 
 const kusy = [];
-for (const [jmeno, x, z, y = 0] of SCENA) {
+for (const [jmeno, x, y = 0, z = 0] of SCENA) {
   const mesh = await nactiKus(jmeno);
   mesh.position.set(x, y, z);
   scene.add(mesh);
@@ -52,7 +72,7 @@ const nacitani = document.getElementById('nacitani');
 nacitani.classList.add('pryc');
 nacitani.addEventListener('transitionend', () => nacitani.remove(), { once: true });
 
-/** Země: tmavá deska se světlejším místem uprostřed, ať strom nestojí v prázdnu. */
+/** Země: tmavá plocha, světlejší u stromu, do dálky se ztrácí v mlze. */
 function zeme() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
@@ -67,10 +87,10 @@ function zeme() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(
-    new THREE.CircleGeometry(ARENA * 2.6, 64),
+    new THREE.PlaneGeometry(90, 60),
     new THREE.MeshBasicMaterial({ map: tex }));
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = -0.01;          // kousek pod kusy, ať se neprotínají
+  mesh.position.set(0, -0.01, -18);    // kousek pod kusy, ať se neprotínají
   return mesh;
 }
 
@@ -89,4 +109,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // aby šlo ve vývoji sáhnout na scénu z konzole
-Object.assign(globalThis, { scene, camera, kusy, KUSY });
+Object.assign(globalThis, { scene, camera, kusy });

@@ -1,5 +1,19 @@
 # Návrh hry — Obrana stromu života
 
+## Pohled
+**Z boku, jako plošinovka.** Hraje se po přímce doleva a doprava, strom stojí
+uprostřed a nepřátelé přicházejí **zleva a zprava** (ne ze všech stran).
+Při dvou hráčích kryje každý jednu stranu.
+
+Hrdina zabírá **čtvrtinu výšky obrazovky** — to je pravidlo, ze kterého se
+odvozuje záběr kamery, ne naopak. Důsledek: na obrazovku se vejde asi 9,6 metru
+šířky (12,8 na širokoúhlé). Celá aréna je tedy jedna obrazovka a nepřátelé do ní
+přicházejí zpoza okraje.
+
+Prostor zůstává 3D: kamera je blízko a má široký záběr, takže pozadí se propadá
+do dálky. Krkavčice se vznáší vzadu, bažina leží na zemi do perspektivy,
+výstřižky se natáčejí za kamerou jako papírové loutky na jevišti.
+
 ## Jádro
 Aréna kolem stromu života. Hráč ubrání strom proti vlnám nepřátel.
 Poslední vlna je Poklop a s ním se mění pravidla (viz Poklopovo oko).
@@ -32,15 +46,15 @@ Kresby žádnou bojovou pózu nemají a nepřekreslujeme je. Řeší se jako pap
 
 ## NPC a jejich práce
 - **Suk** — tvář ve kmeni stromu. Mluví, radí, hlásí vlny. Je tam vždycky.
-- **Luke jako NPC** — stojí u kmene a drží jednu stranu stromu. Nepřátelé, co jdou
-  zezadu, se zdrží na něm. Nezemře, jen ho to na chvíli složí.
+- **Luke jako NPC** — drží jednu stranu stromu. Nepřátelé z té strany se na něm
+  zdrží. Nezemře, jen ho to na chvíli složí.
 - **Anabeth jako NPC** — hází sekeru po vzdálených cílech. Pomalu, ale sama.
 - **Krkavčice** — posílá vlny, komentuje, na konci přiletí.
 
 ## Nepřátelé
 - **Kostrč** — chodí po zemi, pomalý, hodně jich je.
 - **Duch** — letí vzduchem, prochází překážkami, mečem se nedá zasáhnout hned.
-- **Ohnivý jelen** — stojí daleko a střílí lasery z očí. Kryj se za kmenem.
+- **Ohnivý jelen** — vznáší se vzadu a střílí lasery z očí. Kryj se za kmenem.
 - **Poklop** — boss. Občas se rozhlédne a tehdy musí hráč **zamrznout**: žádný pohyb,
   žádný útok. Kdo se pohne, přijde o srdce. Mezi tím se na něj dá útočit.
   „Dívá se" je stav celé hry, ne směr pohledu — kresba je zepředu a oko na ní otočit nejde.
@@ -50,7 +64,7 @@ Kresby žádnou bojovou pózu nemají a nepřekreslujeme je. Řeší se jako pap
 ## Sbírání
 - **Duše** — padají z poražených nepřátel. Body a skóre.
 - **Jablka** — rostou na stromě, dorůstají pomalu. Sebrané jablko = jeden život.
-- **Bludičky** — svítí v bažině na okraji arény a lákají ven. Kdo tam dojde, zapadne.
+- **Bludičky** — svítí v bažině na konci dráhy a lákají ven. Kdo tam dojde, zapadne.
 
 ## Co v první verzi NENÍ
 Vylepšování mezi vlnami, šplhání po liánách, více lokací, ukládání.

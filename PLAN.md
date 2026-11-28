@@ -45,12 +45,13 @@ Na přehledu výše je vidět, že na tmavé všech jedenáct výstřižků drž
 Každý končí něčím, co jde spustit a zahrát. Pořadí je podle rizika: co se může
 nejdřív ukázat jako slepá ulička, to je dřív.
 
-### M1 — Jeviště
-Scéna, kamera, země, obloha. Všech jedenáct výstřižků stojí na svém místě.
+### M1 — Jeviště  ✅ hotovo
+Scéna, kamera, země, obloha. Všech třináct kousků stojí na svém místě.
+Pohled z boku jako u plošinovky, hrdina zabírá čtvrtinu výšky obrazovky.
 Velikosti v jedné tabulce (soubor, výška ve světě, stojí/leží, poloměr).
 Bažina leží naplocho na zemi, ostatní stojí.
 *Nic se nehýbe. Jde jen o to vidět, že to spolu vypadá dobře.*
-**Kontrola:** snímek obrazovky, čistá konzole.
+**Kontrola:** snímek obrazovky, čistá konzole. — oboje prošlo.
 
 ### M2 — Výřez
 Jeden hrdina, chodí. Kostrč k němu jde. Výpad a seknutí. Padá duše, sbírá se.
