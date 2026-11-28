@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { pripravKusy, kus, oblukSeknuti, svitciStrela, kruhPohledu, zarStromu,
          natocKeKamere } from './stage.js';
-import { obloha, teren, les, kameny, svetla, OBZOR } from './world.js';
+import { obloha, teren, les, kameny, popredi, svetla, OBZOR } from './world.js';
 import { novaHra, krok, seknuti, dosazitelny, vyskaNepritele,
          NASTAVENI, DRUHY, VLNY, POZICE_JABLEK } from './rules.js';
 import { ovladani } from './input.js';
@@ -32,7 +32,13 @@ const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 200);
 camera.position.set(0, 3.4, VZDALENOST);
 camera.lookAt(0, 2.0, 0);           // sklon dolů, ať je vidět země
 
-scene.add(obloha(), teren(), les(), kameny(), svetla());
+// Kamera jemně sleduje hrdinu a lehce se pohupuje. Tohle je to jediné, co
+// z hloubky udělá něco, co oko pozná: popředí se posune jinak než les vzadu.
+// Statická kamera dělá ze scény obraz, i když 3D opravdu je.
+const SLEDOVANI = 0.42;             // o kolik kamera následuje hrdinu
+let kameraX = 0;
+
+scene.add(obloha(), teren(), les(), kameny(), popredi(), svetla());
 
 await pripravKusy(['luke', 'kostrc', 'duch', 'jelen', 'poklop', 'duse', 'jablko',
                    'strom', 'nahrobek', 'krkavcice', 'bazina']);
@@ -105,8 +111,19 @@ renderer.setAnimationLoop(ted => {
   minuly = ted;
   if (!pauza) krok(stav, dt, ovl.precti());
   srovnej();
+  vedKameru(dt, ted / 1000);
   renderer.render(scene, camera);
 });
+
+/** Kamera: měkce za hrdinou, s nepatrným pohupováním. */
+function vedKameru(dt, t) {
+  const cil = stav.hraci[0].x * SLEDOVANI;
+  kameraX += (cil - kameraX) * Math.min(1, dt * 2.6);        // dojíždí, netrhá
+  camera.position.set(kameraX + Math.sin(t * 0.37) * 0.09,
+                      3.4 + Math.sin(t * 0.53) * 0.05,
+                      VZDALENOST);
+  camera.lookAt(kameraX * 0.55, 2.0, 0);
+}
 
 /** Přenese stav pravidel na to, co je vidět. */
 function srovnej() {
@@ -148,7 +165,11 @@ function srovnej() {
     const nadZemi = vyskaNepritele(n, stav.cas);
     // Nepřátelé z jedné strany končí skoro na stejném x, takže by se jejich
     // desky praly o to, která je vepředu. Posun do hloubky podle id to rozdělí.
-    m.position.set(n.x, nadZemi + Math.abs(Math.sin(stav.cas * 7 + n.id)) * 0.05, (n.id % 7) * 0.014);
+    // Různé hloubky: nepřátelé se tak míjejí před sebou a za sebou, což je
+    // další věc, ze které je hloubka poznat. Zároveň se jejich desky neperou
+    // o to, která je vepředu.
+    m.position.set(n.x, nadZemi + Math.abs(Math.sin(stav.cas * 7 + n.id)) * 0.05,
+                   ((n.id * 0.618) % 1 - 0.5) * 0.7);
     m.rotation.z = Math.sin(stav.cas * 7 + n.id) * 0.05;
     // Letec vysoko se nedá seknout — a je to na něm vidět: zprůsvitní domodra.
     const zasazen = stav.cas < n.odhozDo;

@@ -84,9 +84,21 @@ Klávesnice i dotyk, obojí najednou.
 - Lokální server přes `.claude/launch.json`.
 - Nasazení: složka se nahraje na GitHub Pages nebo itch.io. Nic se pro to nemění.
 
-## Poučení: vyvážení se měří, ne odhaduje
-`tools/bot.mjs` odehraje hru bez prohlížeče na pěti úrovních obratnosti
-a jedna z nich schválně ignoruje Poklopovo oko. Bez něj bych netušil:
+## Proč to vypadá 3D
+Hloubku oko nepozná z perspektivy, ale z **pohybu**. Statická kamera dělá
+ze scény obraz, i když 3D opravdu je. Proto:
+
+- kamera jemně sleduje hrdinu a nepatrně se pohupuje,
+- před herní dráhou stojí tmavé trsy a kameny (`popredi()` ve `world.js`),
+  které se při pohybu kamery posunou mnohem víc než vzdálený les,
+- nepřátelé stojí v různých hloubkách, takže se míjejí před sebou a za sebou.
+
+## Poučení: vyvážení se měří, ale ne všechno
+`tools/bot.mjs` odehraje hru bez prohlížeče a jedna z úrovní schválně ignoruje
+Poklopovo oko.
+
+**Co bot umí:** říct, jestli je hra dohratelná, jestli se dá některá vlna
+vůbec dohrát a jestli má oko smysl. Bez něj bych netušil:
 
 - že vlny nedělají stromu nic a všechno napětí leží na bossovi,
 - že jelen stojí mimo dosah hráče a vlna se nedá dohrát,
@@ -101,3 +113,10 @@ ne podle času, a od té doby se výsledky mění plynule.
 
 Pravidlo, které z toho plyne: **když se výsledek mění skokem, nelaď číslo —
 hledej rezonanci.**
+
+**Co bot NEUMÍ: říct, jestli je hra přiměřeně těžká.** Míří plynule, drží cíl
+a nikdy neudělá chybu, takže hraje líp než dítě — a hodnoty vyladěné podle něj
+byly pro živého hráče nehratelné. Zkoušel jsem mu přidat lidské zpoždění, ale
+podle toho, jak přesně se nastaví, vychází jednou že rychlejší hráč prohrává
+víc než pomalejší, a jindy že je hra bez chyby. **Obtížnost se nastavuje podle
+hraní živého člověka.** Bot k ní jen hlídá, že je hra pořád dohratelná.

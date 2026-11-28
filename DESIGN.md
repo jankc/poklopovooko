@@ -11,7 +11,9 @@ odvozuje záběr kamery, ne naopak. Důsledek: na obrazovku se vejde asi 9,6 met
 přicházejí zpoza okraje.
 
 Prostor je 3D a generovaný: noční krajina s terénem, lesem v dálce, měsícem
-a hvězdami. Kresby do ní vrhají stíny, takže v ní stojí.
+a hvězdami. Kresby do ní vrhají stíny, takže v ní stojí. Kamera jemně sleduje
+hrdinu a před dráhou stojí tmavé popředí — teprve z toho rozdílu v posunu
+je hloubka na první pohled poznat.
 Kamera je blízko a má široký záběr, takže pozadí se propadá do dálky. Krkavčice se vznáší vzadu, bažina leží na zemi do perspektivy,
 výstřižky se natáčejí za kamerou jako papírové loutky na jevišti.
 

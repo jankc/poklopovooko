@@ -155,6 +155,48 @@ export function kameny(pocet = 26) {
   return g;
 }
 
+/**
+ * Popředí: tmavé trsy a kameny PŘED herní dráhou. Když se kamera pohne,
+ * posunou se mnohem víc než vzdálený les — a teprve z toho rozdílu oko pozná
+ * hloubku. Bez popředí vypadá scéna jako obraz, i když 3D je.
+ */
+export function popredi(pocet = 34) {
+  const g = new THREE.Group();
+  const kamen = new THREE.MeshLambertMaterial({ color: 0x0c1119, flatShading: true });
+  const trs = new THREE.MeshLambertMaterial({ color: 0x0a1017, flatShading: true });
+
+  for (let i = 0; i < pocet; i++) {
+    const x = (hash(i, 21) - 0.5) * 30;
+    const z = 2.6 + hash(i, 22) * 4.2;             // mezi dráhou a kamerou
+    const trsovite = hash(i, 23) > 0.45;
+
+    if (trsovite) {                                 // trs trávy: pár hrotů
+      const h = 0.5 + hash(i, 24) * 0.75;
+      for (let j = 0; j < 3; j++) {
+        const stebl = new THREE.Mesh(new THREE.ConeGeometry(0.07, h * (0.6 + hash(i * 7 + j, 25) * 0.6), 4), trs);
+        stebl.position.set(x + (hash(i * 7 + j, 26) - 0.5) * 0.5, h * 0.35, z + (hash(i * 7 + j, 27) - 0.5) * 0.4);
+        stebl.rotation.z = (hash(i * 7 + j, 28) - 0.5) * 0.7;
+        g.add(stebl);
+      }
+    } else {
+      const r = 0.3 + hash(i, 29) * 0.6;
+      const geo = new THREE.IcosahedronGeometry(r, 0);
+      const p = geo.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        p.setXYZ(j, p.getX(j) * (0.8 + hash(i * 13 + j, 30) * 0.5),
+                    p.getY(j) * (0.4 + hash(i * 13 + j, 31) * 0.4),
+                    p.getZ(j) * (0.8 + hash(i * 13 + j, 32) * 0.5));
+      }
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, kamen);
+      m.position.set(x, r * 0.25, z);
+      m.rotation.y = hash(i, 33) * 6.28;
+      g.add(m);
+    }
+  }
+  return g;
+}
+
 /** Světla. Dotknou se jen prostředí — kresby mají materiál bez nasvícení. */
 export function svetla() {
   const g = new THREE.Group();

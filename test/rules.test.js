@@ -206,14 +206,23 @@ test('dosazitelny(): pozemní vždy, duch jen když je dost nízko (výška pod 
 });
 
 test('duch letí vysoko a klesá, až se blíží ke kmeni', () => {
+  // Měří se poloha, ne čas: kdyby se čekal pevný počet vteřin, test by padal
+  // při každé změně rychlosti ducha, i když pravidlo zůstalo stejné.
   const s = nova();
   const n = pridej(s, 'duch', N.prichod);
-  kroky(s, 1);
-  assert.equal(vyskaNepritele(n, s.cas), DRUHY.duch.vyska);   // pořád v plné výšce
+  kroky(s, 0.2);
+  assert.equal(vyskaNepritele(n, s.cas), DRUHY.duch.vyska);   // daleko = plná výška
   assert.equal(dosazitelny(n, s.cas), false);
-  kroky(s, 1);
+
+  let predchozi = vyskaNepritele(n, s.cas);
+  for (let i = 0; i < 60 * 30 && Math.abs(n.x) > N.polomerKmene + 0.05; i++) {
+    kroky(s, DT);
+    const ted = vyskaNepritele(n, s.cas);
+    assert.ok(ted <= predchozi, 'duch nesmí po cestě ke kmeni stoupat');
+    predchozi = ted;
+  }
   assert.ok(vyskaNepritele(n, s.cas) < DRUHY.duch.vyska);
-  assert.equal(dosazitelny(n, s.cas), true);
+  assert.equal(dosazitelny(n, s.cas), true);                  // u kmene = dole
 });
 
 test('duch daleko od kmene nejde seknout ze země, ve výskoku ano; u kmene i ze země', () => {
@@ -771,7 +780,12 @@ test('oko cyklí klid → varování → dívá se → klid podle okoKlid, okoVa
   prechody.slice(0, 4).forEach(([, trvani], i) => {
     assert.ok(Math.abs(trvani - ocekavano[i][1]) < 2 * DT, `fáze ${i}: ${trvani}`);
   });
-  assert.equal(faze, 'diva');                          // ve 12. s už běží druhý cyklus (11,2 s)
+  // Cyklus se opakuje donekonečna. Nekontroluje se, jaká fáze je ve dvanácté
+  // vteřině — to by padalo při každé změně délek, i když pravidlo platí dál.
+  const poradi = ['klid', 'varovani', 'diva'];
+  prechody.forEach(([f], i) => {
+    assert.equal(f, poradi[i % 3], `přechod ${i} má být ${poradi[i % 3]}`);
+  });
 });
 
 test('oko je null, dokud Poklop nepřišel', () => {

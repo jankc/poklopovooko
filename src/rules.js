@@ -30,7 +30,7 @@ export const NASTAVENI = {
   trvaniSeknuti: 0.22,
   prodlevaSeknuti: 0.42,
   dosahDotyku: 0.42,
-  nesmrtelnostPoZasahu: 1.2,
+  nesmrtelnostPoZasahu: 1.6,
   srazenNa: 4,                // jak dlouho hrdina leží, než se zvedne
 
   dosahSberu: 0.95,
@@ -38,20 +38,20 @@ export const NASTAVENI = {
   zivotDuse: 9,
 
   srdceNaStart: 3,
-  zivotStromu: 12,
-  prodlevaKousnuti: 1.2,
+  zivotStromu: 16,
+  prodlevaKousnuti: 1.5,
 
   dosahJablka: 1.5,
   dorustJablka: 13,
 
   rychlostStrely: 5.5,
-  prodlevaMeziVlnami: 2.5,
+  prodlevaMeziVlnami: 3.5,
 
   // Poklopovo oko. Kresba je zepředu a oko se na ní otočit nedá, takže
   // "dívá se" je stav celé hry, ne směr pohledu. Varování musí být dost
   // dlouhé, aby se stihl pustit ovladač — zvuk ve hře zatím není.
   okoKlid: 3.4,
-  okoVarovani: 1.2,
+  okoVarovani: 1.6,
   okoDiva: 2.0,
   omameni: 1.1,               // jak dlouho hrdina po přistižení nic nezmůže
 };
@@ -65,40 +65,41 @@ export const NASTAVENI = {
 // s nimi jako s body — na tom stojí celé vyvážení. Má ho jen Poklop, který je
 // přes dva a půl metru široký a jinak by do něj šlo seknout, jen když na něm stojíš.
 export const DRUHY = {
-  kostrc: { zivot: 2, rychlost: 1.75, duse: 1, vyska: 0,   polovicniVyska: 0.85, polomer: 0 },
+  kostrc: { zivot: 2, rychlost: 1.35, duse: 1, vyska: 0,   polovicniVyska: 0.85, polomer: 0 },
   // Duch neklesá na časovač, ale podle toho, jak blízko je ke stromu: musí
   // dolů, aby mohl kousnout, takže se vždycky dá zasáhnout dřív, než uškodí.
   // Časovač tu byl a vytvářel rezonanci s dobou letu — obtížnost celé hry pak
   // visela na setinách jeho rychlosti.
-  duch:   { zivot: 2, rychlost: 2.55, duse: 2, vyska: 1.6, polovicniVyska: 0.7,  polomer: 0,
+  duch:   { zivot: 2, rychlost: 1.95, duse: 2, vyska: 1.6, polovicniVyska: 0.7,  polomer: 0,
             letec: true, klesaOd: 2.6 },
   // Jelen dojde na dostřel a tam se zastaví. Musí zůstat v dosahu hrdiny,
   // jinak by se vlna nedala dohrát — stál by za okrajem dráhy.
   // Jelen se vznáší nízko, aby na něj hrdina dosáhl ze země, a střílí v úrovni
   // hrudi — tedy tak, že se jeho střela dá přeskočit.
-  jelen:  { zivot: 3, rychlost: 1.0,  duse: 3, vyska: 1.0, polovicniVyska: 0.75, polomer: 0, strelec: true,
+  jelen:  { zivot: 3, rychlost: 0.8,  duse: 3, vyska: 1.0, polovicniVyska: 0.75, polomer: 0, strelec: true,
             strilicKazdych: 2.3, zastavNa: 3.4 },
   // Poklop se neodhazuje. Při čtrnácti zásazích by ho odhoz odsunul rychleji,
   // než sám jde, a souboj by se změnil v zametání. Je to závod s životem stromu.
-  poklop: { zivot: 14, rychlost: 0.5, duse: 8, vyska: 0, polovicniVyska: 1.8, polomer: 1.25, boss: true },
+  poklop: { zivot: 12, rychlost: 0.55, duse: 8, vyska: 0, polovicniVyska: 1.8, polomer: 1.25, boss: true },
 };
 
 /** Vlny: [druh, kdy od začátku vlny]. Strana se střídá, ať je to předvídatelné. */
+// Rozestupy kolem 2,2 s jsou schválně: nepřítel letí ke stromu asi 4 s, takže
+// se občas sejdou dva z opačných stran. Právě ta souběžnost dělá obtížnost,
+// když hráč hlídá obě strany sám. Řidší vlny nejsou lehčí, jsou nudné.
 export const VLNY = [
   { hlaska: 'Jdou po stromu, ne po tobě. Drž je dál!',
-    spawny: [['kostrc', 0], ['kostrc', 1.4], ['kostrc', 2.8], ['kostrc', 4.2]] },
-  { hlaska: 'Pozor, duch! Ve vzduchu na něj musíš vyskočit.',
-    spawny: [['kostrc', 0], ['duch', 0.8], ['kostrc', 1.8], ['duch', 2.8], ['kostrc', 3.8]] },
+    spawny: [['kostrc', 0], ['kostrc', 2.6], ['kostrc', 5.2]] },
+  { hlaska: 'Pozor, duch! Vysoko ho nesekneš — počkej, až klesne ke stromu.',
+    spawny: [['kostrc', 0], ['kostrc', 2.2], ['duch', 4.4], ['kostrc', 6.6]] },
   { hlaska: 'Jelen střílí z očí. Schovej se za kmen, nebo to přeskoč!',
-    spawny: [['jelen', 0], ['kostrc', 0.8], ['kostrc', 1.8], ['duch', 2.6],
-             ['kostrc', 3.4], ['jelen', 4.4]] },
+    spawny: [['kostrc', 0], ['jelen', 2.2], ['kostrc', 4.2], ['kostrc', 6.4]] },
   { hlaska: 'Do bažiny nelez, ať tě bludičky lákají sebevíc.',
-    spawny: [['duch', 0], ['kostrc', 0.7], ['jelen', 1.4], ['kostrc', 2.1],
-             ['duch', 2.8], ['kostrc', 3.5], ['kostrc', 4.2]] },
+    spawny: [['duch', 0], ['kostrc', 2.0], ['kostrc', 4.0], ['jelen', 6.0],
+             ['kostrc', 8.0]] },
   { hlaska: 'Poslední vlna. Utrhni si jablko, bude se hodit.',
-    spawny: [['kostrc', 0], ['duch', 0.6], ['kostrc', 1.2], ['jelen', 1.8],
-             ['kostrc', 2.4], ['duch', 3.0], ['kostrc', 3.6], ['jelen', 4.2],
-             ['kostrc', 4.8]] },
+    spawny: [['kostrc', 0], ['duch', 1.9], ['kostrc', 3.8], ['jelen', 5.7],
+             ['kostrc', 7.6], ['duch', 9.5]] },
 ];
 
 /** Kde na stromě visí jablka (x, y) vůči kmeni. */
