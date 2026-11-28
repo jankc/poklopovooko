@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // vyska  = jak je kus vysoký ve světě (metry; dospělý ~1,8)
 // lezi   = leží naplocho na zemi místo aby stál
 // mekky  = má měkké okraje (svit) → kreslí se průhledností, ne ostrým ořezem
-// polomer = poloměr pro srážky; zatím se nepoužívá, čeká na M2
+// polomer = poloměr pro srážky ve vodorovné rovině
 export const KUSY = {
   strom:          { file: 'strom.png',          vyska: 5.2, polomer: 1.0 },
   luke:           { file: 'luke.png',           vyska: 1.8, polomer: 0.4 },
@@ -21,21 +21,40 @@ export const KUSY = {
 };
 
 const loader = new THREE.TextureLoader();
+const pripravene = new Map();      // jméno → { geo, tex, def }
 
-/** Načte jeden kus a udělá z něj desku, která stojí patou na zemi. */
-export async function nactiKus(jmeno) {
-  const def = KUSY[jmeno];
-  if (!def) throw new Error(`neznámý kus: ${jmeno}`);
+/**
+ * Načte textury dopředu. Textura a tvar se pak sdílejí mezi všemi kopiemi
+ * téhož kusu — načítat obrázek znovu při každém příchodu nepřítele by hru
+ * uprostřed boje zadrhlo.
+ */
+export async function pripravKusy(jmena = Object.keys(KUSY)) {
+  await Promise.all(jmena.map(async jmeno => {
+    if (pripravene.has(jmeno)) return;
+    const def = KUSY[jmeno];
+    if (!def) throw new Error(`neznámý kus: ${jmeno}`);
 
-  const tex = await loader.loadAsync(`./assets/${def.file}`);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+    const tex = await loader.loadAsync(`./assets/${def.file}`);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
 
-  const pomer = tex.image.width / tex.image.height;
-  const v = def.vyska, s = v * pomer;
-  const geo = new THREE.PlaneGeometry(s, v);
-  // posunout počátek na patu, aby se kus dal položit na zem jedním y = 0
-  if (!def.lezi) geo.translate(0, v / 2, 0);
+    const v = def.vyska, s = v * (tex.image.width / tex.image.height);
+    const geo = new THREE.PlaneGeometry(s, v);
+    // počátek na patě, aby se kus dal položit na zem jedním y = 0
+    if (!def.lezi) geo.translate(0, v / 2, 0);
+
+    pripravene.set(jmeno, { geo, tex, def, sirka: s });
+  }));
+}
+
+/**
+ * Nová kopie připraveného kusu. Materiál je vlastní pro každou kopii —
+ * kdyby se sdílel, červené bliknutí po zásahu by zbarvilo všechny Kostrče naráz.
+ */
+export function kus(jmeno) {
+  const p = pripravene.get(jmeno);
+  if (!p) throw new Error(`kus '${jmeno}' není připravený — zavolej pripravKusy()`);
+  const { geo, tex, def } = p;
 
   // Bez světla: světlo by dětským kresbám měnilo barvy.
   // Ostrý ořez (alphaTest) místo míchání — míchané plochy se v 3D špatně řadí.
@@ -48,21 +67,45 @@ export async function nactiKus(jmeno) {
   });
 
   const mesh = new THREE.Mesh(geo, mat);
-  // Kresba vrhá stín svého skutečného tvaru — proto se postavy nevznášejí.
-  // Měkké okraje (svit) stín nevrhají, vypadalo by to jako špína.
-  // Ležící kusy taky ne — stín těsně nad zemí dělá skvrny.
+  // Kresba vrhá stín svého skutečného tvaru — proto postavy nevisí ve vzduchu.
+  // Měkké okraje (svit) ani ležící kusy stín nevrhají, dělalo by to skvrny.
   mesh.castShadow = !def.mekky && !def.lezi;
   if (def.lezi) mesh.rotation.x = -Math.PI / 2;
-  mesh.userData.kus = jmeno;
-  mesh.userData.stoji = !def.lezi;
+  mesh.userData = { kus: jmeno, stoji: !def.lezi, sirka: p.sirka, vyska: def.vyska };
   return mesh;
 }
 
-/**
- * Otočí stojící kus čelem ke kameře — jen kolem svislé osy, takže pořád stojí
- * na zemi. Papírová loutka na jevišti: ať se kamera hne kamkoliv, kresba je
- * vidět zpředu, ale její místo v prostoru zůstává.
- */
+/** Oblouk seknutí. Kresba na něj zatím není, tak se kreslí kódem. */
+export function oblukSeknuti() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.lineCap = 'round';
+  // Namodralý, ne bílý: kresby jsou samý bílý papír a bílý oblouk by se v nich
+  // ztratil. Tři tahy od širokého tmavšího po úzký světlý dělají záři.
+  for (const [polomer, sirka, barva, pruhlednost] of [
+    [92, 34, '#2e6ea8', 0.55],
+    [94, 18, '#7fc8ff', 0.85],
+    [96,  7, '#f2fbff', 1.00],
+  ]) {
+    g.beginPath();
+    g.lineWidth = sirka;
+    g.strokeStyle = barva;
+    g.globalAlpha = pruhlednost;
+    g.arc(26, 128, polomer, -0.95, 0.95);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4, 1.8),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  mesh.renderOrder = 10;
+  mesh.visible = false;
+  return mesh;
+}
+
+/** Otočí stojící kus čelem ke kameře — jen kolem svislé osy, takže pořád stojí. */
 export function natocKeKamere(mesh, kamera) {
   if (!mesh.userData.stoji) return;
   mesh.rotation.y = Math.atan2(

@@ -14,6 +14,26 @@
     background: #0d131c; transition: opacity .4s; pointer-events: none;
   }
   #nacitani.pryc { opacity: 0; }
+
+  #hud {
+    position: fixed; top: 14px; left: 18px; pointer-events: none;
+    display: flex; gap: 16px; align-items: baseline;
+    font: 600 22px/1 system-ui, sans-serif;
+    background: #0a0f17aa; border-radius: 10px; padding: 9px 14px;
+  }
+  #hud .srdce { color: #ff6b74; letter-spacing: .12em; font-size: 26px; }
+  #hud .duse  { color: #cfe2f7; letter-spacing: .05em; }
+  #konec {
+    position: fixed; inset: 0; display: grid; place-content: center; gap: 18px;
+    justify-items: center; background: #0a0f17c0; backdrop-filter: blur(3px);
+    font: 600 26px/1.4 system-ui, sans-serif; color: #e8f0ff; text-align: center;
+  }
+  #konec[hidden] { display: none; }
+  #konec button {
+    font: 600 20px/1 system-ui, sans-serif; color: #0d131c; background: #cfe2f7;
+    border: 0; border-radius: 10px; padding: 12px 22px; cursor: pointer;
+  }
+  #konec small { font-size: 15px; opacity: .7; font-weight: 400; }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
@@ -21,6 +41,12 @@
 </head>
 <body>
   <div id="nacitani">Strom života se probouzí…</div>
+  <div id="hud"></div>
+  <div id="konec" hidden>
+    <div>Strom jsi neuhlídal…</div>
+    <button id="znovu">Hrát znovu</button>
+    <small>nebo zmáčkni mezerník</small>
+  </div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -55,9 +55,10 @@ Bažina leží naplocho na zemi, ostatní stojí.
 *Nic se nehýbe. Jde jen o to vidět, že to spolu vypadá dobře.*
 **Kontrola:** snímek obrazovky, čistá konzole. — oboje prošlo.
 
-### M2 — Výřez
+### M2 — Výřez  ✅ hotovo
 Jeden hrdina, chodí. Kostrč k němu jde. Výpad a seknutí. Padá duše, sbírá se.
-Tři srdce, konec, restart.
+Tři srdce, konec, restart. 24 testů v `test/rules.test.js`.
+**Děti to zatím nehrály.**
 *Tady to děti poprvé zahrají.* Když výpad s rukama v kapsách nebude vypadat jako
 boj, chci to vědět teď, ne až bude hotová půlka hry.
 **Kontrola:** `node --test`, snímek, čistá konzole.
