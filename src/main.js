@@ -1,9 +1,10 @@
-// M2 — výřez hry. Hrdina chodí, Kostrč jde po něm, výpad a seknutí,
-// padá duše, tři srdce, konec a restart.
+// M3 — pět vln. Strom má život, nepřátelé jdou po něm. Duch útočí střemhlav,
+// jelen střílí, bažina na okrajích láká a ubírá, jablka na stromě léčí.
 import * as THREE from 'three';
-import { pripravKusy, kus, oblukSeknuti, natocKeKamere } from './stage.js';
+import { pripravKusy, kus, oblukSeknuti, svitciStrela, kruhPohledu, natocKeKamere } from './stage.js';
 import { obloha, teren, les, kameny, svetla, OBZOR } from './world.js';
-import { novaHra, krok, seknuti, NASTAVENI } from './rules.js';
+import { novaHra, krok, seknuti, dosazitelny, vyskaNepritele,
+         NASTAVENI, DRUHY, VLNY, POZICE_JABLEK } from './rules.js';
 import { ovladani } from './input.js';
 
 // Záběr kamery se počítá z toho, jak velký má být hrdina na obrazovce,
@@ -28,19 +29,22 @@ const viditelnaVyska = VYSKA_HRDINY / PODIL_HRDINY;
 const fov = 2 * Math.atan(viditelnaVyska / 2 / VZDALENOST) * 180 / Math.PI;
 const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 200);
 camera.position.set(0, 3.4, VZDALENOST);
-camera.lookAt(0.3, 2.0, 0);         // sklon dolů, ať je vidět země
+camera.lookAt(0, 2.0, 0);           // sklon dolů, ať je vidět země
 
 scene.add(obloha(), teren(), les(), kameny(), svetla());
 
-await pripravKusy(['luke', 'kostrc', 'duse', 'strom', 'nahrobek', 'krkavcice', 'jablko']);
+await pripravKusy(['luke', 'kostrc', 'duch', 'jelen', 'poklop', 'duse', 'jablko',
+                   'strom', 'nahrobek', 'krkavcice', 'bazina']);
 
-// --- kulisy: nehrají, jen stojí ---
+// --- kulisy ---
 for (const [jmeno, x, y, z] of [
-  ['strom',      0.3, -0.12, -1.2],
-  ['nahrobek',  -4.8,  0,    -2.5],
-  ['krkavcice', -3.2,  4.0,  -7.0],
-  ['jablko',    -0.3,  3.4,  -1.0],
-  ['jablko',     1.2,  3.0,  -1.0],
+  ['strom',      0,   -0.12, -1.2],
+  ['nahrobek',  -5.0,  0,    -2.6],
+  ['krkavcice', -3.2,  4.2,  -7.0],   // vznáší se vzadu a posílá vlny
+  // Bažina začíná až za hranicí NASTAVENI.bazinaOd (3,4), aby obrázek
+  // nesliboval nebezpečí tam, kde ještě žádné není.
+  ['bazina',    -5.4,  0.01,  0.5],
+  ['bazina',     5.4,  0.01,  0.5],
 ]) {
   const m = kus(jmeno);
   m.position.set(x, y, z);
@@ -50,19 +54,31 @@ for (const [jmeno, x, y, z] of [
 
 // --- hrající kusy ---
 const oblouk = oblukSeknuti();
-scene.add(oblouk);
-
 const meshHrace = kus('luke');
-scene.add(meshHrace);
+const kruh = kruhPohledu();
+scene.add(oblouk, meshHrace, kruh);
+
+const meshJablek = POZICE_JABLEK.map(([x, y]) => {
+  const m = kus('jablko');
+  m.position.set(x, y, -1.0);
+  scene.add(m);
+  return m;
+});
 
 const meshNepratel = new Map();     // id → mesh
 const meshDusi = new Map();
+const meshStrel = new Map();
 
 let stav = novaHra();
 const ovl = ovladani([{ vlevo: ['KeyA', 'ArrowLeft'], vpravo: ['KeyD', 'ArrowRight'], utok: ['Space', 'Enter'] }]);
 
 const hud = document.getElementById('hud');
+const pruhStromu = document.querySelector('#strom .pruh');
+const vyplnStromu = document.querySelector('#strom .pruh i');
+const suk = document.getElementById('suk');
+const okoPrekryv = document.getElementById('oko');
 const konecPanel = document.getElementById('konec');
+const konecText = document.getElementById('konec-text');
 const nacitani = document.getElementById('nacitani');
 nacitani.classList.add('pryc');
 nacitani.addEventListener('transitionend', () => nacitani.remove(), { once: true });
@@ -84,20 +100,21 @@ renderer.setAnimationLoop(ted => {
 /** Přenese stav pravidel na to, co je vidět. */
 function srovnej() {
   const h = stav.hraci[0];
+  const lezi = stav.cas < h.leziDo;
 
-  // hrdina: chůze s poskokem a nakloněním do směru
-  const jde = Math.abs(h.x - (meshHrace.userData.predX ?? h.x)) > 0.0005;
+  const jde = !lezi && Math.abs(h.x - (meshHrace.userData.predX ?? h.x)) > 0.0005;
   meshHrace.userData.predX = h.x;
-  const vypad = seknuti(h, stav.cas);
+  const vypad = lezi ? null : seknuti(h, stav.cas);
   const posun = vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.45 * h.smer;
 
   meshHrace.position.set(h.x + posun, jde ? Math.abs(Math.sin(stav.cas * 9)) * 0.07 : 0, 0);
-  meshHrace.rotation.z = (jde ? -h.smer * 0.05 : 0) + (vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.18 * -h.smer);
+  meshHrace.rotation.z = lezi
+    ? h.smer * 1.35                                    // sražený leží na zemi
+    : (jde ? -h.smer * 0.05 : 0) + (vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.18 * -h.smer);
   // Po zásahu bliká, ať je vidět, že je chvíli nezranitelný.
-  meshHrace.visible = stav.cas >= h.nezranitelnyDo || Math.floor(stav.cas * 12) % 2 === 0;
+  meshHrace.visible = lezi || stav.cas >= h.nezranitelnyDo || Math.floor(stav.cas * 12) % 2 === 0;
   natocKeKamere(meshHrace, camera);
 
-  // oblouk seknutí
   if (vypad === null) {
     oblouk.visible = false;
   } else {
@@ -111,31 +128,74 @@ function srovnej() {
     oblouk.material.transparent = true;
   }
 
-  srovnejSkupinu(stav.neprately, meshNepratel, 'kostrc', (m, n) => {
+  skupina(stav.neprately, meshNepratel, n => n.druh, (m, n) => {
+    const nadZemi = vyskaNepritele(n, stav.cas);
     // Nepřátelé z jedné strany končí skoro na stejném x, takže by se jejich
     // desky praly o to, která je vepředu. Posun do hloubky podle id to rozdělí.
-    m.position.set(n.x, Math.abs(Math.sin(stav.cas * 7 + n.id)) * 0.05, (n.id % 7) * 0.014);
+    m.position.set(n.x, nadZemi + Math.abs(Math.sin(stav.cas * 7 + n.id)) * 0.05, (n.id % 7) * 0.014);
     m.rotation.z = Math.sin(stav.cas * 7 + n.id) * 0.05;
-    m.material.color.setHex(stav.cas < n.odhozDo ? 0xff7a7a : 0xffffff);
+    // Letec vysoko se nedá seknout — a je to na něm vidět: zprůsvitní domodra.
+    const zasazen = stav.cas < n.odhozDo;
+    const faze = DRUHY[n.druh].boss ? stav.oko?.faze : null;
+    m.material.color.setHex(
+      zasazen ? 0xff7a7a
+      : faze === 'diva' ? 0xffb0a0            // dívá se: posvítí si na tebe
+      : faze === 'varovani' ? 0xffd9cc
+      : dosazitelny(n, stav.cas) ? 0xffffff : 0x8aa2d6);
+    // Při varování se napřímí a zvětší — to je ten jediný signál před zmrznutím.
+    if (DRUHY[n.druh].boss) {
+      const nadech = faze === 'varovani'
+        ? 1 + 0.12 * (1 - (stav.oko.do - stav.cas) / NASTAVENI.okoVarovani)
+        : faze === 'diva' ? 1.12 : 1;
+      m.scale.setScalar(nadech);
+      m.rotation.z = 0;
+    }
   });
 
-  srovnejSkupinu(stav.duse, meshDusi, 'duse', (m, d) => {
+  skupina(stav.duse, meshDusi, () => 'duse', (m, d) => {
     const stari = stav.cas - d.vzniklo;
     m.position.set(d.x, 0.7 + Math.sin(stav.cas * 2 + d.id) * 0.12 + stari * 0.04, 0.4);
-    const mizi = Math.min(1, (NASTAVENI.zivotDuse - stari) / 1.5);
-    m.material.opacity = mizi;
+    m.material.opacity = Math.min(1, (NASTAVENI.zivotDuse - stari) / 1.5);
+  });
+
+  skupina(stav.strely, meshStrel, () => '@strela', (m, s) => {
+    m.position.set(s.x, s.vyska, 0.3);
+    m.rotation.z = Math.sin(stav.cas * 30 + s.id) * 0.1;
+  });
+
+  // kruh na zemi pod Poklopem
+  const boss = stav.neprately.find(n => DRUHY[n.druh].boss);
+  const faze = boss ? stav.oko?.faze : null;
+  kruh.visible = faze === 'varovani' || faze === 'diva';
+  if (kruh.visible) {
+    kruh.position.set(boss.x, 0.03, 0);
+    const postup = faze === 'varovani'
+      ? 1 - (stav.oko.do - stav.cas) / NASTAVENI.okoVarovani : 1;
+    kruh.scale.setScalar(0.6 + postup * 2.4);
+    kruh.material.opacity = faze === 'diva' ? 0.9 : 0.35 + postup * 0.5;
+  }
+  okoPrekryv.className = faze === 'diva' ? 'diva' : faze === 'varovani' ? 'varovani' : '';
+
+  meshJablek.forEach((m, i) => {
+    const j = stav.jablka.find(j => j.misto === i);
+    m.visible = !!j && stav.cas >= j.zraleOd;
   });
 
   srovnejHud(h);
 }
 
 /** Udrží mesh pro každý prvek stavu: co přibylo, přidá; co zmizelo, odstraní. */
-function srovnejSkupinu(prvky, mapa, jmeno, uprav) {
+function skupina(prvky, mapa, druh, uprav) {
   const zive = new Set();
   for (const p of prvky) {
     zive.add(p.id);
     let m = mapa.get(p.id);
-    if (!m) { m = kus(jmeno); mapa.set(p.id, m); scene.add(m); }
+    if (!m) {
+      const jmeno = druh(p);
+      m = jmeno === '@strela' ? svitciStrela() : kus(jmeno);
+      mapa.set(p.id, m);
+      scene.add(m);
+    }
     uprav(m, p);
     natocKeKamere(m, camera);
   }
@@ -150,26 +210,48 @@ function srovnejSkupinu(prvky, mapa, jmeno, uprav) {
 function srovnejHud(h) {
   // ♥ a ♡ místo ❤ — to se v prohlížeči kreslí jako emoji a je bílé.
   const plna = Math.max(0, h.srdce);
-  const text = '♥'.repeat(plna) + '♡'.repeat(Math.max(0, NASTAVENI.srdceNaStart - plna));
-  if (hud.dataset.srdce !== text) {
-    hud.dataset.srdce = text;
-    hud.innerHTML = `<span class="srdce">${text}</span><span class="duse">duše ${stav.skore}</span>`;
-  } else {
-    hud.querySelector('.duse').textContent = `duše ${stav.skore}`;
+  const srdce = '♥'.repeat(plna) + '♡'.repeat(Math.max(0, NASTAVENI.srdceNaStart - plna));
+  const vlna = stav.vlna < 0 ? '' : `vlna ${stav.vlna + 1}/${VLNY.length}`;
+  if (hud.dataset.klic !== srdce + vlna) {
+    hud.dataset.klic = srdce + vlna;
+    hud.innerHTML = `<span class="srdce">${srdce}</span><span class="duse"></span><span class="vlna">${vlna}</span>`;
   }
-  konecPanel.hidden = !stav.konec;
+  hud.querySelector('.duse').textContent = `duše ${stav.skore}`;
+
+  const podil = Math.max(0, stav.zivotStromu) / NASTAVENI.zivotStromu;
+  vyplnStromu.style.width = `${podil * 100}%`;
+  pruhStromu.classList.toggle('malo', podil <= 0.34);
+
+  const text = stav.hlaska?.text ?? '';
+  if (suk.textContent !== text) suk.textContent = text;
+  suk.classList.toggle('videt', !!text);
+
+  const skonceno = stav.konec || stav.vyhra;
+  if (skonceno && skonceniV === null) skonceniV = stav.cas;
+  konecPanel.hidden = !skonceno;
+  if (skonceno) konecText.textContent = stav.vyhra ? 'Ubránil jsi strom života!' : 'Strom padl…';
 }
 
+// Mezerník se při hře mačká pořád. Bez téhle pauzy by poslední stisk
+// přeskočil obrazovku konce dřív, než si ji hráč přečte.
+let skonceniV = null;
+const PAUZA_PO_KONCI = 1.2;
+
 function znovu() {
-  for (const mapa of [meshNepratel, meshDusi]) {
+  for (const mapa of [meshNepratel, meshDusi, meshStrel]) {
     for (const [, m] of mapa) { scene.remove(m); m.material.dispose(); }
     mapa.clear();
   }
   stav = novaHra();
+  skonceniV = null;
   minuly = performance.now();
 }
 document.getElementById('znovu').addEventListener('click', znovu);
-addEventListener('keydown', e => { if (stav.konec && (e.code === 'Space' || e.code === 'Enter')) znovu(); });
+addEventListener('keydown', e => {
+  if (!(stav.konec || stav.vyhra)) return;
+  if (skonceniV === null || stav.cas - skonceniV < PAUZA_PO_KONCI) return;
+  if (e.code === 'Space' || e.code === 'Enter') znovu();
+});
 
 function velikost() {
   renderer.setSize(innerWidth, innerHeight);

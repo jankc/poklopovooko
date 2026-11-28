@@ -1,14 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NASTAVENI as N, novaHra, krok, seknuti } from '../src/rules.js';
+import {
+  NASTAVENI as N, DRUHY, VLNY, POZICE_JABLEK,
+  novaHra, krok, seknuti, dosazitelny, vyskaNepritele, rekni,
+} from '../src/rules.js';
 
 const DT = 1 / 60;
 const nic = { smer: 0, utok: false };
 
-// Čistá hra: nepřátelé nepřicházejí sami, ať jsou testy předvídatelné.
+// Čistá hra: vlny nepřicházejí samy, ať jsou testy předvídatelné.
 function nova() {
   const s = novaHra();
-  s.dalsiSpawn = Infinity;
+  s.dalsiVlnaV = Infinity;
+  s.spawnyVlny = [];
   return s;
 }
 
@@ -17,97 +21,92 @@ function kroky(stav, sekundy, vstup = nic) {
   for (let i = 0, n = Math.round(sekundy / DT); i < n; i++) krok(stav, DT, [vstup]);
 }
 
-const nepritel = (x, zivot = 1) => ({ id: 999, x, smer: -1, zivot, odhozDo: 0, odhozSmer: 0 });
+// Nepřítel ve stejném tvaru, jaký dělá prichod() v rules.js. `extra` přebije pole.
+let cislo = 1000;
+function pridej(s, druh, x, extra = {}) {
+  const d = DRUHY[druh];
+  const n = {
+    id: cislo++, druh, x,
+    smer: x > 0 ? -1 : 1,                       // jde ke stromu
+    zivot: d.zivot,
+    odhozDo: 0, odhozSmer: 0,
+    kousneV: 0,
+    strelbaV: s.cas + (d.strilicKazdych ?? 0),
+    stremhlavDo: 0,
+    dalsiStremhlav: s.cas + (d.stremhlavKazdych ?? 0),
+    ...extra,
+  };
+  s.neprately.push(n);
+  return n;
+}
 
-// Hrdina, který se v testu o seknutí nesmí nechat zranit dotykem.
+// Hrdina, který se v testu o seknutí nesmí nechat zranit dotykem ani rozhodit jablkem.
 function hrdinaSeknuti(x = -1.2, smer = 1) {
   const s = nova();
   const h = s.hraci[0];
   h.x = x;
   h.smer = smer;
+  h.srdce = N.srdceNaStart;
   h.nezranitelnyDo = Infinity;
   return { s, h };
 }
 
 // --- 1. pohyb ---
 
-test('hráč jde doprava a doleva podle vstupu', () => {
+test('hrdina jde doprava a doleva podle vstupu a otáčí se', () => {
   const s = nova();
-  const x0 = s.hraci[0].x;
+  const h = s.hraci[0];
+  const x0 = h.x;
   krok(s, DT, [{ smer: 1, utok: false }]);
-  assert.ok(Math.abs(s.hraci[0].x - (x0 + N.rychlostHrace * DT)) < 1e-9);
+  assert.ok(Math.abs(h.x - (x0 + N.rychlostHrace * DT)) < 1e-9);
+  assert.equal(h.smer, 1);
   krok(s, DT, [{ smer: -1, utok: false }]);
-  assert.ok(Math.abs(s.hraci[0].x - x0) < 1e-9);
+  assert.ok(Math.abs(h.x - x0) < 1e-9);
+  assert.equal(h.smer, -1);
 });
 
-test('hráč nevyjede za dráhu doprava', () => {
+for (const strana of [1, -1]) {
+  test(`hrdina nevyjede za dráhu (${strana > 0 ? 'doprava' : 'doleva'})`, () => {
+    const s = nova();
+    s.hraci[0].srdce = N.srdceNaStart;                 // bažina ho cestou neskládá
+    kroky(s, 3, { smer: strana, utok: false });
+    assert.equal(s.hraci[0].x, strana * N.draha);
+  });
+}
+
+test('nepřátelé jdou po stromu, ne po hrdinovi', () => {
   const s = nova();
-  kroky(s, 5, { smer: 1, utok: false });
-  assert.equal(s.hraci[0].x, N.draha);
+  const h = s.hraci[0];
+  h.x = -4; h.srdce = N.srdceNaStart;                  // hrdina je za nepřítelem, dál od stromu
+  const n = pridej(s, 'kostrc', -3);
+  kroky(s, 0.5);
+  assert.ok(Math.abs(n.x - (-3 + DRUHY.kostrc.rychlost * 0.5)) < 1e-6);
 });
 
-test('hráč nevyjede za dráhu doleva', () => {
-  const s = nova();
-  kroky(s, 5, { smer: -1, utok: false });
-  assert.equal(s.hraci[0].x, -N.draha);
-});
+// --- 2. seknutí ---
 
-// --- 2. zásah seknutím ---
-
-test('seknutí zasáhne nepřítele před hrdinou (doprava)', () => {
-  const { s, h } = hrdinaSeknuti(-1.2, 1);
-  const n = nepritel(h.x + 0.8, 2);
-  s.neprately.push(n);
-  krok(s, DT, [{ smer: 0, utok: true }]);
-  assert.equal(n.zivot, 1);
-});
-
-test('seknutí zasáhne nepřítele před hrdinou (doleva)', () => {
-  const { s, h } = hrdinaSeknuti(1, -1);
-  const n = nepritel(h.x - 0.8, 2);
-  s.neprately.push(n);
-  krok(s, DT, [{ smer: 0, utok: true }]);
-  assert.equal(n.zivot, 1);
-});
-
-test('seknutí nezasáhne nepřítele za zády', () => {
-  const { s, h } = hrdinaSeknuti(0, 1);
-  const n = nepritel(h.x - 1.0, 2);
-  s.neprately.push(n);
-  krok(s, DT, [{ smer: 0, utok: true }]);
-  assert.equal(n.zivot, 2);
-});
-
-test('seknutí nezasáhne nepřítele těsně za zády', () => {
-  const { s, h } = hrdinaSeknuti(0, 1);
-  const n = nepritel(h.x - 0.1, 2);
-  s.neprately.push(n);
-  krok(s, DT, [{ smer: 0, utok: true }]);
-  assert.equal(n.zivot, 2);
-});
-
-test('seknutí zasáhne nepřítele těsně v dosahu', () => {
-  const { s, h } = hrdinaSeknuti();
-  const n = nepritel(h.x + N.dosahSeknuti - 0.05, 2);
-  s.neprately.push(n);
-  krok(s, DT, [{ smer: 0, utok: true }]);
-  assert.equal(n.zivot, 1);
-});
-
-test('seknutí nezasáhne nepřítele dál než dosah', () => {
-  const { s, h } = hrdinaSeknuti();
-  const n = nepritel(h.x + N.dosahSeknuti + 0.05, 2);
-  s.neprately.push(n);
-  krok(s, DT, [{ smer: 0, utok: true }]);
-  assert.equal(n.zivot, 2);
-});
-
-// --- 3. prodleva seknutí ---
+// [popis, x hrdiny, směr, vzdálenost nepřítele PŘED hrdinou (záporná = za zády), zasáhne?]
+const seknutiPripady = [
+  ['před hrdinou (doprava)', -1.2, 1, 0.8, true],
+  ['před hrdinou (doleva)', 1, -1, 0.8, true],
+  ['těsně v dosahu', -1.2, 1, N.dosahSeknuti - 0.05, true],
+  ['těsně za dosahem', -1.2, 1, N.dosahSeknuti + 0.05, false],
+  ['za zády', 0, 1, -1.0, false],
+  ['těsně za zády', 0, 1, -0.1, false],
+  ['za zády při pohledu doleva', 0, -1, -1.0, false],
+];
+for (const [popis, x, smer, rozdil, zasah] of seknutiPripady) {
+  test(`seknutí ${zasah ? 'zasáhne' : 'nezasáhne'} nepřítele ${popis}`, () => {
+    const { s, h } = hrdinaSeknuti(x, smer);
+    const n = pridej(s, 'kostrc', h.x + smer * rozdil);
+    krok(s, DT, [{ smer: 0, utok: true }]);
+    assert.equal(n.zivot, DRUHY.kostrc.zivot - (zasah ? 1 : 0));
+  });
+}
 
 test('druhé seknutí dřív než po prodlevě se neprovede', () => {
   const { s, h } = hrdinaSeknuti();
-  const n = nepritel(h.x + 0.5, 5);
-  s.neprately.push(n);
+  const n = pridej(s, 'kostrc', h.x + 0.4, { zivot: 5 });
   krok(s, DT, [{ smer: 0, utok: true }]);
   assert.equal(n.zivot, 4);
   kroky(s, N.prodlevaSeknuti / 2);
@@ -117,8 +116,7 @@ test('druhé seknutí dřív než po prodlevě se neprovede', () => {
 
 test('po uplynutí prodlevy jde seknout znovu', () => {
   const { s, h } = hrdinaSeknuti();
-  const n = nepritel(h.x + 0.5, 5);
-  s.neprately.push(n);
+  const n = pridej(s, 'kostrc', h.x + 0.4, { zivot: 5 });
   krok(s, DT, [{ smer: 0, utok: true }]);
   kroky(s, N.prodlevaSeknuti + 0.05);
   krok(s, DT, [{ smer: 0, utok: true }]);
@@ -133,74 +131,231 @@ test('seknuti() vrací postup 0 až 1 jen během seknutí', () => {
   assert.equal(seknuti(h, 10 + N.trvaniSeknuti + 0.01), null);
 });
 
-// --- 4. duše po zabitém nepříteli ---
+// --- 3. strom ---
 
-test('zabitý nepřítel nechá duši na svém místě', () => {
-  const { s, h } = hrdinaSeknuti();
-  const x = h.x + 0.5;
-  s.neprately.push(nepritel(x, 1));
-  krok(s, DT, [{ smer: 0, utok: true }]);
-  assert.equal(s.neprately.length, 0);
-  assert.equal(s.duse.length, 1);
-  assert.equal(s.duse[0].x, x);
+test('nepřítel u kmene ubírá stromu život každých prodlevaKousnuti', () => {
+  const s = nova();
+  pridej(s, 'kostrc', N.polomerKmene - 0.2);
+  krok(s, DT, [nic]);
+  assert.equal(s.zivotStromu, N.zivotStromu - 1);
+  kroky(s, N.prodlevaKousnuti - 0.2);
+  assert.equal(s.zivotStromu, N.zivotStromu - 1);
+  kroky(s, 0.4);
+  assert.equal(s.zivotStromu, N.zivotStromu - 2);
 });
 
-// --- 5. sběr duše ---
-
-function sDuseNaHraci() {
+test('nepřítel mimo polomerKmene strom neničí, dokud k němu nedojde', () => {
   const s = nova();
-  s.duse.push({ id: 1, x: s.hraci[0].x, vzniklo: s.cas });
-  return s;
+  pridej(s, 'kostrc', N.polomerKmene + 1);
+  kroky(s, 0.5);
+  assert.equal(s.zivotStromu, N.zivotStromu);
+  kroky(s, 1.5);
+  assert.ok(s.zivotStromu < N.zivotStromu);
+});
+
+test('pád stromu ukončí hru, ztráta všech srdcí ne', () => {
+  const s = nova();
+  s.zivotStromu = 1;
+  pridej(s, 'kostrc', N.polomerKmene - 0.2);
+  krok(s, DT, [nic]);
+  assert.equal(s.zivotStromu, 0);
+  assert.equal(s.konec, true);
+});
+
+test('po konci hry krok už stav nemění', () => {
+  const s = nova();
+  s.zivotStromu = 1;
+  pridej(s, 'kostrc', N.polomerKmene - 0.2);
+  krok(s, DT, [nic]);
+  const pred = structuredClone(s);
+  krok(s, DT, [{ smer: 1, utok: true }]);
+  assert.deepEqual(s, pred);
+});
+
+// --- 4. duch je letec ---
+
+test('dosazitelny(): pozemní vždy, duch jen při střemhlavu', () => {
+  assert.equal(dosazitelny({ druh: 'kostrc', stremhlavDo: 0 }, 5), true);
+  assert.equal(dosazitelny({ druh: 'jelen', stremhlavDo: 0 }, 5), true);
+  assert.equal(dosazitelny({ druh: 'duch', stremhlavDo: 0 }, 5), false);
+  assert.equal(dosazitelny({ druh: 'duch', stremhlavDo: 6.5 }, 5), true);
+  assert.equal(dosazitelny({ druh: 'duch', stremhlavDo: 6.5 }, 7), false);
+});
+
+test('vyskaNepritele(): duch klesá při střemhlavu a pak je zase nahoře', () => {
+  const duch = { druh: 'duch', stremhlavDo: 10 };
+  const d = DRUHY.duch;
+  assert.equal(vyskaNepritele({ druh: 'kostrc' }, 0), DRUHY.kostrc.vyska);
+  assert.equal(vyskaNepritele(duch, 11), d.vyska);                          // po střemhlavu
+  const uprostred = vyskaNepritele(duch, 10 - d.stremhlavTrva / 2);
+  assert.ok(uprostred > 0 && uprostred < d.vyska);
+});
+
+test('vysoko letící duch nejde seknout, při střemhlavu ano', () => {
+  const { s, h } = hrdinaSeknuti();
+  const vysoko = pridej(s, 'duch', h.x + 0.8, { dalsiStremhlav: Infinity });
+  const dole = pridej(s, 'duch', h.x + 0.9, { dalsiStremhlav: Infinity, stremhlavDo: 5 });
+  krok(s, DT, [{ smer: 0, utok: true }]);
+  assert.equal(vysoko.zivot, DRUHY.duch.zivot);
+  assert.equal(dole.zivot, DRUHY.duch.zivot - 1);
+});
+
+test('vysoko letící duch neubližuje stromu, při střemhlavu ano', () => {
+  const s = nova();
+  pridej(s, 'duch', N.polomerKmene - 0.2, { dalsiStremhlav: Infinity });
+  kroky(s, 3);
+  assert.equal(s.zivotStromu, N.zivotStromu);
+
+  const t = nova();
+  pridej(t, 'duch', N.polomerKmene - 0.2, { dalsiStremhlav: Infinity, stremhlavDo: 5 });
+  kroky(t, 0.5);
+  assert.ok(t.zivotStromu < N.zivotStromu);
+});
+
+test('vysoko letící duch neubližuje hrdinovi, při střemhlavu ano', () => {
+  for (const [extra, srdce] of [
+    [{}, N.srdceNaStart],
+    [{ stremhlavDo: 5 }, N.srdceNaStart - 1],
+  ]) {
+    const s = nova();
+    const h = s.hraci[0];
+    h.x = 2;                                           // mimo dosah jablek
+    pridej(s, 'duch', h.x + 0.3, { dalsiStremhlav: Infinity, ...extra });
+    kroky(s, 0.5);
+    assert.equal(h.srdce, srdce);
+  }
+});
+
+test('duch se spouští střemhlav každých stremhlavKazdych', () => {
+  const k = DRUHY.duch.stremhlavKazdych;
+  const t = DRUHY.duch.stremhlavTrva;
+  const s = nova();
+  const n = pridej(s, 'duch', N.prichod);
+  kroky(s, k - 0.1);
+  assert.equal(dosazitelny(n, s.cas), false);
+  kroky(s, 0.2);
+  assert.equal(dosazitelny(n, s.cas), true);           // střemhlav právě běží
+  kroky(s, t);
+  assert.equal(dosazitelny(n, s.cas), false);          // skončil
+  kroky(s, k - t);
+  assert.equal(dosazitelny(n, s.cas), true);           // druhý střemhlav
+});
+
+// --- 5. jelen ---
+
+for (const strana of [1, -1]) {
+  test(`jelen se zastaví na zastavNa a dál nejde (${strana > 0 ? 'zprava' : 'zleva'})`, () => {
+    const s = nova();
+    const n = pridej(s, 'jelen', strana * N.prichod);
+    kroky(s, 5);
+    const x = n.x;
+    assert.ok(Math.abs(x) <= DRUHY.jelen.zastavNa);
+    assert.ok(Math.abs(x) > DRUHY.jelen.zastavNa - 0.1);
+    kroky(s, 3);
+    assert.equal(n.x, x);
+  });
 }
 
-test('duši nejde sebrat dřív než po prodlevě sběru, i když na ní hrdina stojí', () => {
-  const s = sDuseNaHraci();
-  kroky(s, N.prodlevaSberu - 0.05);
-  assert.equal(s.skore, 0);
-  assert.equal(s.duse.length, 1);
-});
-
-test('po prodlevě se duše sebere a zvýší skóre', () => {
-  const s = sDuseNaHraci();
-  kroky(s, N.prodlevaSberu + 0.05);
-  assert.equal(s.skore, 1);
-  assert.equal(s.duse.length, 0);
-});
-
-test('duše blíž než dosah sběru se sebere', () => {
+test('jelen střílí každých strilicKazdych směrem ke stromu', () => {
+  const k = DRUHY.jelen.strilicKazdych;
   const s = nova();
-  s.duse.push({ id: 1, x: s.hraci[0].x + N.dosahSberu - 0.05, vzniklo: s.cas });
-  kroky(s, N.prodlevaSberu + 0.05);
-  assert.equal(s.skore, 1);
+  pridej(s, 'jelen', DRUHY.jelen.zastavNa);
+  const videne = new Set();
+  const casy = [];
+  for (let i = 0; i < 5 * 60; i++) {
+    krok(s, DT, [nic]);
+    for (const st of s.strely) {
+      if (videne.has(st.id)) continue;
+      videne.add(st.id);
+      casy.push(s.cas);
+      assert.equal(st.smer, -1);
+    }
+  }
+  assert.equal(casy.length, 2);
+  assert.ok(Math.abs(casy[0] - k) < 0.05);
+  assert.ok(Math.abs(casy[1] - casy[0] - k) < 0.05);
 });
 
-test('duše dál než dosah sběru se nesebere', () => {
+test('střela letí rychlostí rychlostStrely', () => {
   const s = nova();
-  s.duse.push({ id: 1, x: s.hraci[0].x + N.dosahSberu + 0.05, vzniklo: s.cas });
-  kroky(s, N.prodlevaSberu + 0.5);
-  assert.equal(s.skore, 0);
-  assert.equal(s.duse.length, 1);
-});
-
-// --- 6. zánik duše ---
-
-test('nesebraná duše zmizí po době života', () => {
-  const s = nova();
-  s.duse.push({ id: 1, x: N.draha, vzniklo: s.cas });   // hrdina je daleko
-  kroky(s, N.zivotDuse - 0.1);
-  assert.equal(s.duse.length, 1);
+  s.strely.push({ id: 1, x: 3.5, smer: -1, vyska: 1 });
   kroky(s, 0.2);
-  assert.equal(s.duse.length, 0);
-  assert.equal(s.skore, 0);
+  assert.ok(Math.abs(s.strely[0].x - (3.5 - N.rychlostStrely * 0.2)) < 1e-6);
 });
 
-// --- 7. dotyk nepřítele ---
+// --- 6. střela, kmen a hrdina ---
 
+test('kmen zastaví střelu, hrdina za ním není zasažen', () => {
+  const s = nova();
+  const h = s.hraci[0];
+  h.x = -1; h.srdce = N.srdceNaStart;                      // plná srdce: jablko ho nerozhodí
+  s.strely.push({ id: 1, x: 1.5, smer: -1, vyska: 1 });
+  kroky(s, 1.5);
+  assert.equal(s.strely.length, 0);
+  assert.equal(h.srdce, N.srdceNaStart);
+});
+
+test('střela zasáhne hrdinu v dráze a ubere mu srdce', () => {
+  const s = nova();
+  const h = s.hraci[0];
+  h.x = 2;                                             // mimo dosah jablek
+  s.strely.push({ id: 1, x: 3.5, smer: -1, vyska: 1 });
+  kroky(s, 0.5);
+  assert.equal(s.strely.length, 0);
+  assert.equal(h.srdce, N.srdceNaStart - 1);
+});
+
+// --- 7. bažina ---
+
+test('v bažině se hrdina hýbe rychlostVBazine, mimo ni rychlostHrace', () => {
+  for (const strana of [1, -1]) {
+    const s = nova();
+    const h = s.hraci[0];
+    h.x = strana * (N.bazinaOd + 0.2);
+    const x0 = h.x;
+    krok(s, DT, [{ smer: strana, utok: false }]);
+    assert.ok(Math.abs(h.x - (x0 + strana * N.rychlostVBazine * DT)) < 1e-9);
+  }
+  const s = nova();
+  s.hraci[0].x = N.bazinaOd - 0.4;
+  const x0 = s.hraci[0].x;
+  krok(s, DT, [{ smer: 1, utok: false }]);
+  assert.ok(Math.abs(s.hraci[0].x - (x0 + N.rychlostHrace * DT)) < 1e-9);
+});
+
+test('bažina ubírá srdce každých bazinaKazdych, i když je hrdina nezranitelný', () => {
+  for (const strana of [1, -1]) {
+    const s = nova();
+    const h = s.hraci[0];
+    h.x = strana * (N.bazinaOd + 0.6);
+    h.srdce = N.srdceNaStart;
+    h.nezranitelnyDo = Infinity;
+    kroky(s, N.bazinaKazdych - 0.1);
+    assert.equal(h.srdce, N.srdceNaStart);
+    kroky(s, 0.3);
+    assert.equal(h.srdce, N.srdceNaStart - 1);
+    kroky(s, N.bazinaKazdych);
+    assert.equal(h.srdce, N.srdceNaStart - 2);
+  }
+});
+
+test('mimo bažinu srdce neubývá', () => {
+  const s = nova();
+  const h = s.hraci[0];
+  h.x = N.bazinaOd - 0.1;
+  kroky(s, 3 * N.bazinaKazdych);
+  assert.equal(h.srdce, N.srdceNaStart);
+});
+
+// --- 8. srdce a sražení ---
+
+// Hrdina mimo dosah jablek, přes něj se k stromu blíží kostrč.
 function sDotykem() {
   const s = nova();
   const h = s.hraci[0];
-  s.neprately.push(nepritel(h.x + 0.3, 1));
-  return { s, h };
+  h.x = 2;
+  const n = pridej(s, 'kostrc', h.x + 0.3);
+  return { s, h, n };
 }
 
 test('dotyk nepřítele ubere srdce a zapne nezranitelnost', () => {
@@ -211,40 +366,443 @@ test('dotyk nepřítele ubere srdce a zapne nezranitelnost', () => {
 });
 
 test('během nezranitelnosti další dotyk srdce neubere', () => {
-  const { s, h } = sDotykem();
+  const { s, h, n } = sDotykem();
   krok(s, DT, [nic]);
   kroky(s, N.nesmrtelnostPoZasahu - 0.2);
+  assert.ok(Math.abs(n.x - h.x) <= N.dosahDotyku);     // nepřítel opravdu dotírá
   assert.equal(h.srdce, N.srdceNaStart - 1);
 });
 
 test('po skončení nezranitelnosti dotyk srdce znovu ubere', () => {
   const { s, h } = sDotykem();
   krok(s, DT, [nic]);
-  kroky(s, N.nesmrtelnostPoZasahu + 0.5);
+  kroky(s, N.nesmrtelnostPoZasahu + 0.3);
   assert.equal(h.srdce, N.srdceNaStart - 2);
 });
 
-// --- 8. konec hry ---
+test('nepřítel neublíží hrdinovi za sebou ani mimo dosahDotyku', () => {
+  const s = nova();
+  const h = s.hraci[0];
+  h.x = 2;
+  pridej(s, 'kostrc', h.x - 0.3);                      // jde ke stromu, hrdina je za ním
+  kroky(s, 0.5);
+  assert.equal(h.srdce, N.srdceNaStart);
 
-test('ztráta posledního srdce ukončí hru', () => {
+  const t = nova();
+  t.hraci[0].x = 2;
+  pridej(t, 'kostrc', 2 + N.dosahDotyku + 0.1);        // hrdina mu stojí v cestě, ale dál
+  krok(t, DT, [nic]);
+  assert.equal(t.hraci[0].srdce, N.srdceNaStart);
+});
+
+test('ztráta posledního srdce hru neukončí: hrdina leží a neovládá se', () => {
   const { s, h } = sDotykem();
   h.srdce = 1;
   krok(s, DT, [nic]);
   assert.equal(h.srdce, 0);
-  assert.equal(s.konec, true);
+  assert.equal(s.konec, false);
+  assert.ok(Math.abs(h.leziDo - (s.cas + N.srazenNa)) < 1e-9);
+  const x0 = h.x;
+  kroky(s, 1, { smer: 1, utok: true });
+  assert.equal(h.x, x0);
+  assert.equal(h.srdce, 0);
 });
 
-test('po konci hry krok už stav nemění', () => {
+test('po srazenNa se hrdina zvedne s jedním srdcem, nezranitelný a ovladatelný', () => {
   const { s, h } = sDotykem();
   h.srdce = 1;
   krok(s, DT, [nic]);
-  s.dalsiSpawn = 0;                                      // i kdyby měl někdo přijít
+  kroky(s, h.leziDo - s.cas - 0.2);
+  assert.equal(h.srdce, 0);                            // ještě leží
+  kroky(s, 0.4);
+  assert.equal(h.srdce, 1);
+  assert.ok(h.nezranitelnyDo > s.cas);
+  const x0 = h.x;
+  krok(s, DT, [{ smer: 1, utok: false }]);
+  assert.ok(h.x > x0);
+});
+
+test('hrdina sražený v bažině se zvedne s jedním srdcem (bažina ho nesmí hned složit znovu)', () => {
+  const s = nova();
+  const h = s.hraci[0];
+  h.x = N.bazinaOd + 0.6;
+  h.srdce = 1;
+  kroky(s, N.bazinaKazdych + 0.1);
+  assert.equal(h.srdce, 0);                            // bažina ho složila
+  assert.ok(h.leziDo > s.cas);
+  kroky(s, h.leziDo - s.cas + 0.1);
+  assert.equal(h.srdce, 1);
+  assert.ok(s.cas >= h.leziDo);
+});
+
+// --- 9. jablka ---
+
+test('nová hra: jablka visí na POZICE_JABLEK a jsou zralá', () => {
+  const s = novaHra();
+  assert.equal(s.jablka.length, POZICE_JABLEK.length);
+  assert.ok(s.jablka.every(j => j.zraleOd === 0));
+});
+
+test('hrdina s 1 srdcem u kmene sní obě zralá jablka (1 → 3) a obě dozrají za dorustJablka', () => {
+  const s = nova();
+  const h = s.hraci[0];
+  h.x = 0;
+  h.srdce = 1;
+  kroky(s, 0.1);
+  assert.equal(h.srdce, 1 + POZICE_JABLEK.length);
+  for (const j of s.jablka) {
+    assert.ok(j.zraleOd >= N.dorustJablka && j.zraleOd <= s.cas + N.dorustJablka);
+  }
+  h.srdce = 1;
+  kroky(s, N.dorustJablka - 0.5);
+  assert.equal(h.srdce, 1);                            // ještě nedozrála
+  kroky(s, 1);
+  assert.equal(h.srdce, 1 + POZICE_JABLEK.length);     // dozrála obě
+});
+
+test('jablko hrdina nevezme mimo dosahJablka ani s plnými srdci (i přímo u kmene)', () => {
+  for (const [x, srdce] of [
+    [N.dosahJablka + 0.1, 1],
+    [1, N.srdceNaStart],
+    [0, N.srdceNaStart],
+  ]) {
+    const s = nova();
+    s.hraci[0].x = x;
+    s.hraci[0].srdce = srdce;
+    kroky(s, 1);
+    assert.equal(s.hraci[0].srdce, srdce);
+    assert.ok(s.jablka.every(j => j.zraleOd === 0));
+  }
+});
+
+test('jablko doplní srdce jen do srdceNaStart, ne nad něj', () => {
+  const s = nova();
+  s.hraci[0].x = N.dosahJablka - 0.1;
+  s.hraci[0].srdce = N.srdceNaStart - 1;
+  kroky(s, 0.5);
+  assert.equal(s.hraci[0].srdce, N.srdceNaStart);
+  assert.equal(s.jablka.filter(j => j.zraleOd === 0).length, POZICE_JABLEK.length - 1);
+});
+
+test('hrdina na startu (plná srdce) si jablka neutrhne', () => {
+  const s = nova();
+  kroky(s, 1);
+  assert.equal(s.hraci[0].srdce, N.srdceNaStart);
+  assert.ok(s.jablka.every(j => j.zraleOd === 0));
+});
+
+// --- 10. duše ---
+
+for (const druh of Object.keys(DRUHY)) {
+  test(`zabitý ${druh} nechá tolik duší, kolik má DRUHY.${druh}.duse`, () => {
+    const { s, h } = hrdinaSeknuti();
+    pridej(s, druh, h.x + 0.8, { zivot: 1, stremhlavDo: Infinity });
+    krok(s, DT, [{ smer: 0, utok: true }]);
+    assert.equal(s.neprately.length, 0);
+    assert.equal(s.duse.length, DRUHY[druh].duse);
+  });
+}
+
+function sDuseNaHraci() {
+  const s = nova();
+  s.duse.push({ id: 1, x: s.hraci[0].x, vzniklo: s.cas });
+  return s;
+}
+
+test('duši nejde sebrat dřív než po prodlevě sběru, i když na ní hrdina stojí', () => {
+  const s = sDuseNaHraci();
+  kroky(s, N.prodlevaSberu - 0.1);
+  assert.equal(s.skore, 0);
+  assert.equal(s.duse.length, 1);
+});
+
+test('po prodlevě se duše sebere a zvýší skóre', () => {
+  const s = sDuseNaHraci();
+  kroky(s, N.prodlevaSberu + 0.1);
+  assert.equal(s.skore, 1);
+  assert.equal(s.duse.length, 0);
+});
+
+test('duše blíž než dosahSberu se sebere, dál ne', () => {
+  const blizko = nova();
+  blizko.duse.push({ id: 1, x: blizko.hraci[0].x + N.dosahSberu - 0.05, vzniklo: 0 });
+  kroky(blizko, N.prodlevaSberu + 0.1);
+  assert.equal(blizko.skore, 1);
+
+  const daleko = nova();
+  daleko.duse.push({ id: 1, x: daleko.hraci[0].x + N.dosahSberu + 0.05, vzniklo: 0 });
+  kroky(daleko, N.prodlevaSberu + 0.5);
+  assert.equal(daleko.skore, 0);
+  assert.equal(daleko.duse.length, 1);
+});
+
+test('nesebraná duše zmizí po zivotDuse', () => {
+  const s = nova();
+  s.duse.push({ id: 1, x: N.draha, vzniklo: s.cas });  // hrdina je daleko
+  kroky(s, N.zivotDuse - 0.1);
+  assert.equal(s.duse.length, 1);
+  kroky(s, 0.3);
+  assert.equal(s.duse.length, 0);
+  assert.equal(s.skore, 0);
+});
+
+// --- 11. vlny ---
+
+test('první vlna začne až po dalsiVlnaV', () => {
+  const s = novaHra();
+  kroky(s, s.dalsiVlnaV - 0.1);
+  assert.equal(s.vlna, -1);
+  assert.equal(s.neprately.length + s.spawnyVlny.length, 0);
+  kroky(s, 0.2);
+  assert.equal(s.vlna, 0);
+  assert.equal(s.neprately.length + s.spawnyVlny.length, VLNY[0].spawny.length);
+  assert.equal(s.hlaska.text, VLNY[0].hlaska);
+});
+
+test('spawn z vlny přijde v daný čas jako nepřítel svého druhu', () => {
+  const s = nova();
+  s.vlna = 0;
+  s.spawnyVlny.push({ druh: 'jelen', kdy: 1 });
+  kroky(s, 0.9);
+  assert.equal(s.neprately.length, 0);
+  kroky(s, 0.2);
+  assert.equal(s.neprately.length, 1);
+  assert.equal(s.neprately[0].druh, 'jelen');
+  assert.equal(s.neprately[0].zivot, DRUHY.jelen.zivot);
+});
+
+for (const [kdy, priprav] of [
+  ['jsou na place nepřátelé', s => pridej(s, 'kostrc', 5)],
+  ['jsou nevyčerpané spawny', s => s.spawnyVlny.push({ druh: 'kostrc', kdy: Infinity })],
+]) {
+  test(`další vlna nezačne, dokud ${kdy}`, () => {
+    const s = nova();
+    s.vlna = 0;
+    s.vlnaDobehla = true;
+    s.dalsiVlnaV = 0;                                  // jinak by už byla na řadě
+    priprav(s);
+    kroky(s, 5);
+    assert.equal(s.vlna, 0);
+  });
+}
+
+test('po vyčištění vlny je pauza prodlevaMeziVlnami a pak začne další', () => {
+  const s = nova();
+  s.vlna = 0;
+  kroky(s, N.prodlevaMeziVlnami - 0.3);
+  assert.equal(s.vlna, 0);
+  kroky(s, 0.6);
+  assert.equal(s.vlna, 1);
+});
+
+// Poslední vlna je vyčištěná: jeden krok a přijde Poklop (jinak nic nechtěného).
+function sFinale() {
+  const s = nova();
+  s.vlna = VLNY.length - 1;
+  krok(s, DT, [nic]);
+  const poklop = s.neprately[0];
+  poklop.kousneV = Infinity;                           // strom ať neřeší, dokud to test nechce
+  return { s, poklop };
+}
+
+function postav(n, x) {
+  n.x = x;
+  n.smer = x > 0 ? -1 : 1;
+}
+
+test('po vyčištění poslední vlny přijde Poklop a oko, výhra ještě ne', () => {
+  const s = nova();
+  s.vlna = VLNY.length - 1;
+  krok(s, DT, [nic]);
+  assert.equal(s.finale, true);
+  assert.equal(s.vyhra, false);
+  assert.equal(s.neprately.length, 1);
+  assert.equal(s.neprately[0].druh, 'poklop');
+  assert.equal(s.neprately[0].zivot, DRUHY.poklop.zivot);
+  assert.equal(s.oko.faze, 'klid');
+  assert.ok(Math.abs(s.oko.do - (s.cas + N.okoKlid)) < 1e-9);
+});
+
+test('výhra je až po smrti Poklopa', () => {
+  const { s, poklop } = sFinale();
+  const h = s.hraci[0];
+  h.x = -3; h.smer = 1;
+  h.nezranitelnyDo = Infinity;
+  postav(poklop, -2);
+  poklop.zivot = 1;
+  kroky(s, 1);                                         // oko je v klidu, Poklop žije
+  assert.equal(s.vyhra, false);
+  krok(s, DT, [{ smer: 0, utok: true }]);
+  assert.equal(s.neprately.length, 0);
+  assert.equal(s.duse.length, DRUHY.poklop.duse);
+  krok(s, DT, [nic]);
+  assert.equal(s.vyhra, true);
+});
+
+test('výhra nenastane, dokud v poslední vlně zbývá nepřítel, ani před poslední vlnou', () => {
+  const s = nova();
+  s.vlna = VLNY.length - 1;
+  pridej(s, 'kostrc', 5);
+  kroky(s, 1);
+  assert.equal(s.vyhra, false);
+
+  const t = nova();
+  t.vlna = VLNY.length - 2;
+  kroky(t, 1);
+  assert.equal(t.vyhra, false);
+});
+
+test('po výhře krok už stav nemění', () => {
+  const { s, poklop } = sFinale();
+  const h = s.hraci[0];
+  h.x = -3; h.smer = 1;
+  h.nezranitelnyDo = Infinity;
+  postav(poklop, -2);
+  poklop.zivot = 1;
+  krok(s, DT, [{ smer: 0, utok: true }]);
+  krok(s, DT, [nic]);
+  assert.equal(s.vyhra, true);
   const pred = structuredClone(s);
   krok(s, DT, [{ smer: 1, utok: true }]);
   assert.deepEqual(s, pred);
 });
 
-// --- 9. chybějící vstup ---
+// --- 13. Poklop a oko ---
+
+test('oko cyklí klid → varování → dívá se → klid podle okoKlid, okoVarovani, okoDiva', () => {
+  const { s, poklop } = sFinale();
+  postav(poklop, 5);                                   // hrdina je na druhé straně stromu
+  const prechody = [];
+  let faze = s.oko.faze, od = s.cas;
+  for (let i = 0; i < 12 * 60; i++) {
+    krok(s, DT, [nic]);
+    if (s.oko.faze !== faze) { prechody.push([faze, s.cas - od]); faze = s.oko.faze; od = s.cas; }
+  }
+  const ocekavano = [['klid', N.okoKlid], ['varovani', N.okoVarovani], ['diva', N.okoDiva], ['klid', N.okoKlid]];
+  assert.deepEqual(prechody.slice(0, 4).map(([f]) => f), ocekavano.map(([f]) => f));
+  prechody.slice(0, 4).forEach(([, trvani], i) => {
+    assert.ok(Math.abs(trvani - ocekavano[i][1]) < 2 * DT, `fáze ${i}: ${trvani}`);
+  });
+  assert.equal(faze, 'diva');                          // ve 12. s už běží druhý cyklus (11,2 s)
+});
+
+test('oko je null, dokud Poklop nepřišel', () => {
+  const s = nova();
+  assert.equal(s.oko, null);
+  kroky(s, 1);
+  assert.equal(s.oko, null);
+});
+
+// Hrdina mimo dosah jablek a bažiny, na dosah seknutí k Kostrči před ním.
+function sOkem(faze) {
+  const { s, poklop } = sFinale();
+  postav(poklop, 5);
+  s.oko = { faze, do: s.cas + 100 };
+  const h = s.hraci[0];
+  h.x = -3; h.smer = 1;
+  const kostrc = pridej(s, 'kostrc', -2.2);
+  return { s, h, kostrc, poklop };
+}
+
+test('během dívání pohyb ubere srdce a neprovede se, druhý hned nic nebere', () => {
+  const { s, h } = sOkem('diva');
+  krok(s, DT, [{ smer: 1, utok: false }]);
+  assert.equal(h.srdce, N.srdceNaStart - 1);
+  assert.equal(h.x, -3);
+  krok(s, DT, [{ smer: -1, utok: false }]);
+  assert.equal(h.srdce, N.srdceNaStart - 1);           // nezranitelnost
+  assert.equal(h.x, -3);
+});
+
+test('během dívání seknutí ubere srdce a neprovede se', () => {
+  const { s, h, kostrc } = sOkem('diva');
+  krok(s, DT, [{ smer: 0, utok: true }]);
+  assert.equal(h.srdce, N.srdceNaStart - 1);
+  assert.equal(kostrc.zivot, DRUHY.kostrc.zivot);
+  assert.equal(h.sekalOd, -99);
+});
+
+test('během dívání hrdina s prázdným vstupem o srdce nepřijde', () => {
+  const { s, h } = sOkem('diva');
+  kroky(s, 1.5);
+  assert.equal(h.srdce, N.srdceNaStart);
+});
+
+for (const faze of ['klid', 'varovani']) {
+  test(`v ${faze} se hrdina hýbe i seká normálně a nikdo ho netrestá`, () => {
+    const { s, h, kostrc } = sOkem(faze);
+    krok(s, DT, [{ smer: 1, utok: true }]);
+    assert.ok(Math.abs(h.x - (-3 + N.rychlostHrace * DT)) < 1e-9);
+    assert.equal(kostrc.zivot, DRUHY.kostrc.zivot - 1);
+    assert.equal(h.srdce, N.srdceNaStart);
+  });
+}
+
+test('během dívání Poklop stojí a nekouše strom ani nedotírá na hrdinu, jinak ano', () => {
+  for (const [faze, stoji] of [['diva', true], ['klid', false]]) {
+    const s = sOkem(faze).s;
+    const poklop = s.neprately.find(n => n.druh === 'poklop');
+    s.neprately = [poklop];                            // jen Poklop
+    poklop.kousneV = 0;
+    const h = s.hraci[0];
+    h.x = 2;                                           // Poklop mu jde přímo vstříc
+    postav(poklop, 2.3);
+    kroky(s, 0.5);
+    assert.equal(h.srdce === N.srdceNaStart, stoji, `hrdina ${faze}`);
+
+    const t = sOkem(faze).s;
+    const p2 = t.neprately.find(n => n.druh === 'poklop');
+    t.neprately = [p2];
+    p2.kousneV = 0;
+    postav(p2, 3);                                     // zatím daleko od kmene
+    const x0 = p2.x;
+    kroky(t, 1.5);
+    assert.equal(p2.x === x0, stoji, `pohyb ${faze}`);
+    postav(p2, 1.2);                                   // u kmene, v dosahu kousnutí
+    kroky(t, 1.5);
+    assert.equal(t.zivotStromu === N.zivotStromu, stoji, `strom ${faze}`);
+  }
+});
+
+test('Poklop se po zásahu neodhodí, Kostrč ano', () => {
+  const { s, poklop, kostrc } = sOkem('klid');
+  const h = s.hraci[0];
+  h.nezranitelnyDo = Infinity;
+  postav(poklop, -1.5);
+  krok(s, DT, [{ smer: 0, utok: true }]);
+  assert.equal(poklop.zivot, DRUHY.poklop.zivot - 1);
+  assert.equal(poklop.odhozDo, 0);
+  assert.equal(poklop.odhozSmer, 0);
+  assert.ok(kostrc.odhozDo > s.cas);
+  kroky(s, 0.3);
+  assert.equal(poklop.x, -1.5);
+});
+
+test('do Poklopa jde seknout z větší dálky než do Kostrče (polomer), ale ne dál než dosah + polomer', () => {
+  const r = DRUHY.poklop.polomer;
+  for (const [druh, rozdil, zasah] of [
+    ['kostrc', N.dosahSeknuti + 0.5, false],
+    ['poklop', N.dosahSeknuti + 0.5, true],
+    ['poklop', N.dosahSeknuti + r + 0.05, false],
+  ]) {
+    const { s, h } = hrdinaSeknuti(-3, 1);
+    const n = pridej(s, druh, h.x + rozdil, { kousneV: Infinity });
+    krok(s, DT, [{ smer: 0, utok: true }]);
+    assert.equal(n.zivot, DRUHY[druh].zivot - (zasah ? 1 : 0), `${druh} ${rozdil}`);
+  }
+});
+
+test('rekni() nastaví hlášku na trvani a ta po čase zmizí', () => {
+  const s = nova();
+  rekni(s, 'Ahoj', 2);
+  assert.deepEqual(s.hlaska, { text: 'Ahoj', do: s.cas + 2 });
+  rekni(s, 'Znovu');
+  assert.equal(s.hlaska.do, s.cas + 4);
+  kroky(s, 4.1);
+  assert.equal(s.hlaska, null);
+});
+
+// --- 12. chybějící vstup ---
 
 test('prázdné vstupy znamenají žádný vstup: hra nespadne a hrdina stojí', () => {
   const s = nova();

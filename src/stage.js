@@ -14,7 +14,7 @@ export const KUSY = {
   kostrc:         { file: 'kostrc.png',         vyska: 1.7, polomer: 0.4 },
   duch:           { file: 'duch.png',           vyska: 1.4, polomer: 0.4 },
   jelen:          { file: 'jelen.png',          vyska: 1.5, polomer: 0.5 },
-  bazina:         { file: 'bazina.png',         vyska: 3.0, polomer: 0,   lezi: true },
+  bazina:         { file: 'bazina.png',         vyska: 2.4, polomer: 0,   lezi: true },
   nahrobek:       { file: 'duch-nahrobek.png',  vyska: 1.6, polomer: 0.5 },
   jablko:         { file: 'jablko.png',         vyska: 0.38, polomer: 0.2 },
   duse:           { file: 'duse.png',           vyska: 0.6, polomer: 0.25, mekky: true },
@@ -101,6 +101,38 @@ export function oblukSeknuti() {
     new THREE.PlaneGeometry(1.4, 1.8),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
   mesh.renderOrder = 10;
+  mesh.visible = false;
+  return mesh;
+}
+
+/** Svítící bod — střela z jelenových očí. Kresba na ni není. */
+export function svitciStrela() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+  r.addColorStop(0.00, '#fff3f0');
+  r.addColorStop(0.35, '#ff6a4d');
+  r.addColorStop(1.00, '#ff3b1a00');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(0.75, 0.32),
+    new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+}
+
+/** Kruh na zemi pod Poklopem — roste během varování, než se podívá. */
+export function kruhPohledu() {
+  const mesh = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.8, 56),
+    new THREE.MeshBasicMaterial({
+      color: 0xff6a4d, transparent: true, opacity: 0.8,
+      side: THREE.DoubleSide, depthWrite: false }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.03;
   mesh.visible = false;
   return mesh;
 }

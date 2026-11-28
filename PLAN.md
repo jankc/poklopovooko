@@ -63,16 +63,30 @@ Tři srdce, konec, restart. 24 testů v `test/rules.test.js`.
 boj, chci to vědět teď, ne až bude hotová půlka hry.
 **Kontrola:** `node --test`, snímek, čistá konzole.
 
-### M3 — Vlny
+### M3 — Vlny  ✅ hotovo
 Pět vln, Suk hlásí a komentuje, jablka na stromě, život stromu.
 Přibývají duch a ohnivý jelen. Okraj arény je bažina — kdo do ní vleze, zpomalí
 a ubývá mu život, bludičky ho tam lákají.
-**Kontrola:** `node --test` na pořadí vln a zásahy, odehrát celou hru.
 
-### M4 — Poklop
+Nepřátelé **jdou po stromu, ne po hráči** — hráče napadnou, jen když jim stojí
+v cestě. To je podstatná změna proti M2 a dělá z hry obranu, ne souboj.
+
+Vyváženo botem (`node tools/bot.mjs`, 20 partií na každou úroveň obratnosti):
+zkušený hráč vyhraje vždy, nepozorný skoro nikdy. Hra trvá kolem minuty.
+**Děti to zatím nehrály.**
+
+### M4 — Poklop  ✅ hotovo
 Boss, oko, varování, zamrzání. Obrazovka po výhře.
-*Tady je hra poprvé dohratelná od začátku do konce.*
-**Kontrola:** `node --test` na stavy oka, dohrát.
+Poklop přichází sám, až je po pěti vlnách, a hra končí až jeho pádem.
+
+Oko je stav celé hry (`klid` → `varování` → `dívá se`), ne směr pohledu —
+kresba je zepředu a oko se na ní otočit nedá. Trestá se **vstup, ne pohyb**:
+kdo za pohledu zmáčkne cokoliv, přijde o srdce a stejně se nepohne. Kdyby se
+pohnul, srdce by si koupil jako vstupenku k volnému bušení.
+
+Ověřeno botem: dokonalý hráč, který oko **ignoruje**, prohraje 20× z 20.
+Poslušný vyhraje 20× z 20. Oko tedy není ozdoba.
+**Děti to zatím nehrály.**
 
 ### M5 — Dva hráči
 Výběr postavy, druhý hráč na téže klávesnici, nevybraná postava jako NPC parťák

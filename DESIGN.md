@@ -54,10 +54,15 @@ Kresby žádnou bojovou pózu nemají a nepřekreslujeme je. Řeší se jako pap
 
 ## Nepřátelé
 - **Kostrč** — chodí po zemi, pomalý, hodně jich je.
-- **Duch** — letí vzduchem, prochází překážkami, mečem se nedá zasáhnout hned.
-- **Ohnivý jelen** — vznáší se vzadu a střílí lasery z očí. Kryj se za kmenem.
-- **Poklop** — boss. Občas se rozhlédne a tehdy musí hráč **zamrznout**: žádný pohyb,
-  žádný útok. Kdo se pohne, přijde o srdce. Mezi tím se na něj dá útočit.
+- **Duch** — vznáší se ve výšce. Nahoře se na něj nedá dosáhnout, ale zároveň
+  nikomu neublíží. Nebezpečný je jen při střemhlavu — a to je přesně ta chvíle,
+  kdy jde seknout. (Jinak by byl nezasažitelný a škodil, což je na nic.)
+- **Ohnivý jelen** — dojde na dostřel a tam se zastaví; dál už nejde, ale zůstane
+  v dosahu hrdiny. Střílí lasery z očí a **kmen je zastaví**, takže se za něj dá schovat.
+- **Poklop** — boss, přichází sám po poslední vlně. Občas se rozhlédne a tehdy musí
+  hráč **zamrznout**: žádný pohyb, žádný útok. Kdo zmáčkne cokoliv, přijde o srdce
+  a stejně se nepohne. Mezi tím se na něj dá útočit. Neodhazuje se — je to závod
+  s životem stromu, ne zametání.
   „Dívá se" je stav celé hry, ne směr pohledu — kresba je zepředu a oko na ní otočit nejde.
   Varování asi vteřinu předem: Poklop se napřímí, zvětší, rozsvítí se kolem něj kruh.
   NPC parťák zamrzat nemusí.

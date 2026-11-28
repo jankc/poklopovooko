@@ -23,6 +23,36 @@
   }
   #hud .srdce { color: #ff6b74; letter-spacing: .12em; font-size: 26px; }
   #hud .duse  { color: #cfe2f7; letter-spacing: .05em; }
+  #hud .vlna  { color: #8fa6c4; letter-spacing: .05em; font-weight: 400; }
+  #strom {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    width: min(320px, 46vw); pointer-events: none; text-align: center;
+  }
+  #strom .pruh {
+    height: 12px; border-radius: 7px; background: #0a0f17aa;
+    overflow: hidden; border: 1px solid #ffffff22;
+  }
+  #strom .pruh i { display: block; height: 100%; background: linear-gradient(90deg,#4fd08a,#9ae6b4); transition: width .25s; }
+  #strom .pruh.malo i { background: linear-gradient(90deg,#d04f4f,#e69a9a); }
+  #strom span { font: 600 13px/1.6 system-ui, sans-serif; color: #9fb6d0; letter-spacing: .08em; }
+  #suk {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    max-width: min(620px, 88vw); pointer-events: none; text-align: center;
+    font: 500 19px/1.4 system-ui, sans-serif; color: #eaf3ff;
+    background: #0a0f17c4; border-radius: 12px; padding: 11px 18px;
+    opacity: 0; transition: opacity .25s;
+  }
+  #suk.videt { opacity: 1; }
+
+  /* Když se Poklop dívá. Zvuk ve hře není, takže to musí být vidět. */
+  #oko {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    transition: opacity .18s;
+    box-shadow: inset 0 0 160px 40px #c9342a99, inset 0 0 40px 6px #ff6a4d66;
+  }
+  #oko.varovani { opacity: .45; }
+  #oko.diva     { opacity: 1; animation: tep .5s ease-in-out infinite alternate; }
+  @keyframes tep { from { filter: brightness(.85); } to { filter: brightness(1.25); } }
   #konec {
     position: fixed; inset: 0; display: grid; place-content: center; gap: 18px;
     justify-items: center; background: #0a0f17c0; backdrop-filter: blur(3px);
@@ -42,8 +72,11 @@
 <body>
   <div id="nacitani">Strom života se probouzí…</div>
   <div id="hud"></div>
+  <div id="strom"><div class="pruh"><i></i></div><span>strom života</span></div>
+  <div id="suk"></div>
+  <div id="oko"></div>
   <div id="konec" hidden>
-    <div>Strom jsi neuhlídal…</div>
+    <div id="konec-text">Strom jsi neuhlídal…</div>
     <button id="znovu">Hrát znovu</button>
     <small>nebo zmáčkni mezerník</small>
   </div>
