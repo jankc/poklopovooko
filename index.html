@@ -17,7 +17,8 @@
   #dotyk {
     display: none; position: fixed; left: 0; right: 0; bottom: 0;
     justify-content: space-between; align-items: flex-end;
-    padding: 0 max(14px, env(safe-area-inset-left)) 16px max(14px, env(safe-area-inset-right));
+    /* pořadí je nahoře, vpravo, dole, vlevo */
+    padding: 0 max(14px, env(safe-area-inset-right)) 16px max(14px, env(safe-area-inset-left));
     pointer-events: none;
   }
   body.hraje.dotyk #dotyk { display: flex; }
@@ -126,6 +127,7 @@
   @media (pointer: coarse) {
     #vyber .klavesy, #vyber .klavesy ~ p,
     #vyber button[data-sestava="oba"] { display: none; }
+    #konec small { display: none; }        /* mezerník na tabletu není */
   }
   #strom {
     position: fixed; top: 16px; left: 50%; transform: translateX(-50%);

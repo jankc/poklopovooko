@@ -48,6 +48,7 @@ export function ovladani(mapy = MAPY) {
   // Po přepnutí okna se keyup nedoručí a postava by běžela dál.
   const ztrata = () => {
     drzene.clear();
+    prstNa.clear();
     for (const p of prvky) p.classList.remove('drzeno');
   };
 
@@ -55,23 +56,38 @@ export function ovladani(mapy = MAPY) {
   const prvky = [...document.querySelectorAll('[data-ovladani]')];
   const kodPrvku = (prvek) => 'Dotyk:' + prvek.dataset.ovladani;
 
+  // Který prvek drží který prst. Platí prosté pravidlo: zmáčknutý je ten,
+  // nad kterým prst právě je. Bez toho by palec sjetý z jedné šipky na druhou
+  // nechal postavu jít dál původním směrem — a děti palcem mezi šipkami houpou
+  // pořád. Je to tatáž potíž, kvůli které tu není páčka.
+  const prstNa = new Map();                       // pointerId → prvek
+
+  const prestup = (id, prvek) => {
+    const stary = prstNa.get(id);
+    if (stary === prvek) return;
+    if (stary) { stary.classList.remove('drzeno'); pust(kodPrvku(stary)); }
+    if (prvek) { prvek.classList.add('drzeno'); stiskni(kodPrvku(prvek)); prstNa.set(id, prvek); }
+    else prstNa.delete(id);
+  };
+
+  // Zachycení ukazatele mění jen to, komu chodí události, ne co je vidět pod
+  // prstem — proto se prvek hledá souřadnicí, ne z cíle události.
+  const podPrstem = (e) => document.elementFromPoint(e.clientX, e.clientY)
+    ?.closest('[data-ovladani]') ?? null;
+
   const prstDolu = (e) => {
     e.preventDefault();                           // ať se z držení nestane výběr textu
-    const prvek = e.currentTarget;
-    // Zachycení ukazatele: když palec sjede z tlačítka, puštění přijde pořád
-    // sem. Bez toho by postava běžela dál i po zvednutí prstu. Když zachycení
-    // neprojde, ovládání musí fungovat dál — proto try.
-    try { prvek.setPointerCapture?.(e.pointerId); } catch { /* nevadí */ }
-    prvek.classList.add('drzeno');
-    stiskni(kodPrvku(prvek));
+    // Zachycení: puštění pak přijde sem i tehdy, když prst sjede úplně pryč.
+    // Bez toho by postava běžela dál i po zvednutí prstu.
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* nevadí */ }
+    prestup(e.pointerId, e.currentTarget);
   };
-  const prstNahoru = (e) => {
-    const prvek = e.currentTarget;
-    prvek.classList.remove('drzeno');
-    pust(kodPrvku(prvek));
-  };
+  const prstTahne = (e) => prestup(e.pointerId, podPrstem(e));
+  const prstNahoru = (e) => prestup(e.pointerId, null);
+
   for (const p of prvky) {
     p.addEventListener('pointerdown', prstDolu);
+    p.addEventListener('pointermove', prstTahne);
     p.addEventListener('pointerup', prstNahoru);
     p.addEventListener('pointercancel', prstNahoru);
   }
@@ -106,6 +122,7 @@ export function ovladani(mapy = MAPY) {
       window.removeEventListener('pointerdown', poznejDotyk);
       for (const p of prvky) {
         p.removeEventListener('pointerdown', prstDolu);
+        p.removeEventListener('pointermove', prstTahne);
         p.removeEventListener('pointerup', prstNahoru);
         p.removeEventListener('pointercancel', prstNahoru);
       }
