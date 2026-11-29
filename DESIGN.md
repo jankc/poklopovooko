@@ -1,4 +1,4 @@
-# Návrh hry — Obrana stromu života
+# Návrh hry — Poklopovo Oko
 
 ## Pohled
 **Z boku, jako plošinovka.** Hraje se po přímce doleva a doprava, strom stojí

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Strom života</title>
+<title>Poklopovo Oko</title>
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d131c; }
@@ -11,8 +11,9 @@
   #nacitani {
     position: fixed; inset: 0; display: grid; place-items: center;
     font: 600 20px/1.4 system-ui, sans-serif; color: #8fa6c4;
-    background: #0d131c; transition: opacity .4s; pointer-events: none;
+    background: #0d131c; transition: opacity .4s; pointer-events: none; gap: 12px;
   }
+  #nacitani b { font-size: 40px; color: #e8f0ff; font-weight: 700; }
   #nacitani.pryc { opacity: 0; }
 
   #hud {
@@ -70,7 +71,7 @@
 </script>
 </head>
 <body>
-  <div id="nacitani">Strom života se probouzí…</div>
+  <div id="nacitani"><b>Poklopovo Oko</b>strom života se probouzí…</div>
   <div id="hud"></div>
   <div id="strom"><div class="pruh"><i></i></div><span>strom života</span></div>
   <div id="suk"></div>

@@ -1,6 +1,6 @@
 # Plán
 
-Hra: **Obrana stromu života**. Papírové výstřižky z dětských kreseb stojí v 3D scéně
+Hra: **Poklopovo Oko**. Papírové výstřižky z dětských kreseb stojí v 3D scéně
 kolem stromu. Hráč odráží vlny nepřátel, poslední je Poklop. Podrobnosti v `DESIGN.md`,
 technologie v `TECH.md`, zdrojové kresby v `ASSETS.md`.
 
