@@ -124,6 +124,39 @@ export function svitciStrela() {
       map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 }
 
+/**
+ * Sekera, kterou hází Anabeth jako parťák. Kresba na ni není — na obrázku má
+ * sekeru zkříženou za tělem a vystřihnout ji nejde, zůstaly by v ní díry.
+ * Kreslí se proto linerem jako ostatní kresby, ne září jako jelenova střela:
+ * je to věc, ne kouzlo.
+ */
+export function leticiSekera() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.lineJoin = g.lineCap = 'round';
+
+  g.beginPath();                            // topůrko
+  g.moveTo(34, 104); g.lineTo(78, 36);
+  g.lineWidth = 18; g.strokeStyle = '#141414'; g.stroke();
+  g.lineWidth = 11; g.strokeStyle = '#c08a52'; g.stroke();
+
+  g.beginPath();                            // břit
+  g.moveTo(64, 42); g.lineTo(104, 16); g.lineTo(114, 56); g.lineTo(76, 62);
+  g.closePath();
+  g.fillStyle = '#eef4fa';
+  g.lineWidth = 9; g.strokeStyle = '#141414';
+  g.fill(); g.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  // Skoro polovina výšky hrdiny. Menší sekera se na tmavém pozadí ztratí
+  // a parťák pak vypadá, že nic nedělá — což je přesně to, co má být vidět.
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(0.85, 0.85),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+}
+
 /** Záře na zemi kolem stromu. Jak strom slábne, mýtina tmavne. */
 export function zarStromu() {
   const c = document.createElement('canvas');

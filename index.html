@@ -25,6 +25,56 @@
   #hud .srdce { color: #ff6b74; letter-spacing: .12em; font-size: 26px; }
   #hud .duse  { color: #cfe2f7; letter-spacing: .05em; }
   #hud .vlna  { color: #8fa6c4; letter-spacing: .05em; font-weight: 400; }
+  /* Druhý hráč má svůj roh, ať si je nikdo nemusí přepočítávat. */
+  #hud2 {
+    position: fixed; top: 14px; right: 18px; pointer-events: none;
+    font: 600 22px/1 system-ui, sans-serif; text-align: right;
+    background: #0a0f17aa; border-radius: 10px; padding: 9px 14px;
+  }
+  #hud2[hidden] { display: none; }
+  #hud2 .srdce { color: #ffb36b; letter-spacing: .12em; font-size: 26px; }
+  #hud .kdo, #hud2 .kdo { display: block; font-size: 11px; font-weight: 400;
+                          color: #8fa6c4; letter-spacing: .1em; margin-bottom: 3px; }
+
+  /* Výběr postav. Pod ním už stojí celá scéna, takže se hra ukáže dřív,
+     než do ní hráč vstoupí. */
+  #vyber {
+    position: fixed; inset: 0; z-index: 5; overflow-y: auto;
+    display: grid; place-content: center; gap: 18px; justify-items: center;
+    background: #0a0f17d0; backdrop-filter: blur(4px);
+    font: 500 16px/1.5 system-ui, sans-serif; color: #cfe2f7;
+    padding: 24px 16px;
+  }
+  #vyber[hidden] { display: none; }
+  /* Dokud se nevybralo, nemá smysl ukazovat srdce ani ukazatel stromu —
+     patří ke hře, která ještě nezačala. */
+  body:not(.hraje) #hud,
+  body:not(.hraje) #hud2,
+  body:not(.hraje) #suk,
+  body:not(.hraje) #oko,
+  body:not(.hraje) #strom { display: none; }
+  #vyber h1 { margin: 0; font-size: clamp(30px, 7vw, 48px); color: #e8f0ff; }
+  #vyber p  { margin: 0; color: #9fb6d0; }
+  #vyber .volby { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+  #vyber button {
+    display: grid; justify-items: center; gap: 6px; width: 148px;
+    padding: 14px 10px; cursor: pointer; color: #eaf3ff;
+    background: #16202e; border: 2px solid #ffffff22; border-radius: 14px;
+    font: 600 19px/1.2 system-ui, sans-serif;
+  }
+  #vyber button:hover, #vyber button:focus-visible {
+    border-color: #7fc8ff; background: #1c2a3c; outline: none;
+  }
+  #vyber button .kresby { display: flex; align-items: flex-end; height: 104px; }
+  #vyber button img { height: 100%; width: auto; max-width: 72px; object-fit: contain; }
+  #vyber button small { font-size: 12px; font-weight: 400; color: #9fb6d0; }
+  #vyber .klavesy { font-size: 13px; color: #8fa6c4; border-collapse: collapse; }
+  #vyber .klavesy th { text-align: left; font-weight: 600; padding: 2px 14px 2px 0; }
+  #vyber .klavesy td { padding: 2px 14px 2px 0; }
+  #vyber kbd {
+    font: 600 12px/1 ui-monospace, monospace; color: #eaf3ff;
+    background: #26344a; border-radius: 4px; padding: 3px 5px;
+  }
   #strom {
     position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
     width: min(320px, 46vw); pointer-events: none; text-align: center;
@@ -65,6 +115,10 @@
     border: 0; border-radius: 10px; padding: 12px 22px; cursor: pointer;
   }
   #konec small { font-size: 15px; opacity: .7; font-weight: 400; }
+  #konec button.vedlejsi {
+    font-size: 16px; padding: 9px 16px; color: #cfe2f7;
+    background: transparent; border: 1px solid #ffffff33;
+  }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
@@ -73,13 +127,48 @@
 <body>
   <div id="nacitani"><b>Poklopovo Oko</b>strom života se probouzí…</div>
   <div id="hud"></div>
+  <div id="hud2" hidden></div>
   <div id="strom"><div class="pruh"><i></i></div><span>strom života</span></div>
   <div id="suk"></div>
   <div id="oko"></div>
+
+  <div id="vyber" hidden>
+    <h1>Poklopovo Oko</h1>
+    <p>Kdo bude bránit strom života?</p>
+    <div class="volby">
+      <button data-sestava="luke" autofocus>
+        <span class="kresby"><img src="./assets/luke.png" alt=""></span>
+        Luke
+        <small>Anabeth drží druhou stranu</small>
+      </button>
+      <button data-sestava="anabeth">
+        <span class="kresby"><img src="./assets/anabeth.png" alt=""></span>
+        Anabeth
+        <small>Luke drží druhou stranu</small>
+      </button>
+      <button data-sestava="oba">
+        <span class="kresby">
+          <img src="./assets/luke.png" alt=""><img src="./assets/anabeth.png" alt="">
+        </span>
+        Oba
+        <small>dva hráči na jedné klávesnici</small>
+      </button>
+    </div>
+    <table class="klavesy">
+      <tr><th></th><td>chůze</td><td>skok</td><td>seknutí</td></tr>
+      <tr><th>1. hráč</th>
+          <td><kbd>A</kbd> <kbd>D</kbd></td><td><kbd>W</kbd></td><td><kbd>mezerník</kbd></td></tr>
+      <tr><th>2. hráč</th>
+          <td><kbd>←</kbd> <kbd>→</kbd></td><td><kbd>↑</kbd></td><td><kbd>Enter</kbd></td></tr>
+    </table>
+    <p><small>Když hraje jeden, poslouchají ho obě sady kláves.</small></p>
+  </div>
+
   <div id="konec" hidden>
     <div id="konec-text">Strom jsi neuhlídal…</div>
     <button id="znovu">Hrát znovu</button>
     <small>nebo zmáčkni mezerník</small>
+    <button id="jine" class="vedlejsi">Jiné postavy</button>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>

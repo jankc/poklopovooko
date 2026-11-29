@@ -84,8 +84,13 @@ kresba je zepředu a oko se na ní otočit nedá. Trestá se **vstup, ne pohyb**
 kdo za pohledu zmáčkne cokoliv, přijde o srdce a stejně se nepohne. Kdyby se
 pohnul, srdce by si koupil jako vstupenku k volnému bušení.
 
-Ověřeno botem: dokonalý hráč, který oko **ignoruje**, prohraje 20× z 20.
-Poslušný vyhraje 20× z 20. Oko tedy není ozdoba.
+Ověřeno botem: dokonalý hráč, který oko **ignoruje**, prohrál 20× z 20.
+Poslušný vyhrál 20× z 20. Oko tedy není ozdoba.
+
+*Doplněno po zlehčení hry:* po něm bot vyhraje i s ignorovaným okem, jen mu
+na stromě zbyde 88 % místo 100 %. Ta čísla neznamenají, že oko přestalo platit —
+znamenají, že bot mezitím zesílil (drží cíl, nepřepíná zbytečně) a hra zlehčila.
+Přesně proto se podle něj obtížnost nenastavuje, viz `TECH.md`.
 **Děti to zatím nehrály.**
 
 ### Po první zpětné vazbě
@@ -97,11 +102,29 @@ jelenovu střelu i doskočit na ducha.
 Přibylo taky, že je **ubývající život vidět na samotném stromě** — vybledne,
 svěsí se, nakloní, mýtina kolem něj tmavne a při každém kousnutí sebou trhne.
 
-### M5 — Dva hráči
-Výběr postavy, druhý hráč na téže klávesnici, nevybraná postava jako NPC parťák
-se svou prací (Luke drží stranu stromu, Anabeth hází sekeru).
+### M5 — Dva hráči  ✅ hotovo
+Hra začíná výběrem: **Luke, Anabeth, nebo oba**. Nevybraná postava nastoupí jako
+NPC parťák, takže ve hře jsou pokaždé všechny.
 *Od M2 je vstup vedený jako záznam na hráče a hráči jako seznam — proto se tu nic
-nepřepisuje, jen přidává.*
+nepřepisovalo, jen přidávalo.*
+
+Parťák **není hráč navíc, je to zdržovač**. Slot 0 kryje levou stranu a je vždycky
+člověk, slot 1 pravou. Parťák za okraj bažiny nejde, na druhou stranu stromu
+nechodí a chodí i seká pomaleji než hráč — to jsou ty páky na obtížnost.
+Luke se bije zblízka, Anabeth hází sekeru a kryje tím i jelena, na kterého by
+zblízka nedosáhla.
+
+Tohle je schválně hloupější než bot z `tools/bot.mjs`: ten umí hlídat obě strany
+a je lepší než jakékoliv dítě, takže parťák s jeho rozumem by hru odehrál za
+hráče. **Ověřeno: s parťákem a nečinným hráčem strom pořád spadne.**
+
+Poklop přichází vždycky zleva (před ním jde 22 nepřátel a strany se střídají od
+levé), takže se s parťákem nikdy nepotká a jeho oko zůstane starostí hráče —
+NPC před okem zamrzat nemusí.
+
+Když hraje jeden, poslouchají ho obě sady kláves; při dvou hráčích má každý svou.
+96 testů.
+**Děti to zatím nehrály.**
 
 ### M6 — Dotyk
 Páčka na obrazovce a tlačítko útoku. Jeden hráč na tabletu.
@@ -111,7 +134,7 @@ Páčka na obrazovce a tlačítko útoku. Jeden hráč na tabletu.
 ## 3. Struktura souborů
 
 ```
-index.html          import map, plátno, HUD
+index.html          import map, plátno, HUD, výběr postav
 src/main.js         scéna, kamera, herní smyčka
 src/stage.js        výstřižky → three (tabulka velikostí)
 src/rules.js        pravidla — vlny, zásahy, oko, životy. NEIMPORTUJE three
@@ -119,6 +142,8 @@ src/input.js        klávesnice a dotyk, jeden záznam na hráče
 test/rules.test.js  node --test
 assets/             hotové výstřižky
 tools/cutout.mjs    výroba výstřižků z fotek
+tools/bot.mjs       bot pro kontrolu, že je hra dohratelná
+tools/server.py     vývojový server, který nenechá prohlížeč cachovat
 vendor/             three.js
 docs/prehled.png    přehled všech výstřižků
 ```

@@ -54,6 +54,18 @@ export const NASTAVENI = {
   okoVarovani: 1.6,
   okoDiva: 2.0,
   omameni: 1.1,               // jak dlouho hrdina po přistižení nic nezmůže
+
+  // NPC parťák. Jeho práce je ZDRŽET, ne uklidit — pomalejší chůze i útok jsou
+  // ta hlavní páka na obtížnost, až se hra zkusí na dětech.
+  rychlostNpc: 2.4,
+  npcProdlevaSeknuti: 1.1,
+  npcProdlevaSekery: 2.2,
+  npcPost: 1.2,               // kde stojí, když se nic neděje
+  // Dál než sem nejde: za 3,4 začíná bažina a parťák, který se v ní utopí,
+  // nedrží nic. Jelen se zastavuje na 3,4, takže na něj odsud ještě dosáhne.
+  npcAzK: 3.3,
+  dohledNpc: 5.5,             // dál po svém cíli ani nevyrazí
+  rychlostSekery: 7.0,
 };
 
 /** Druhy nepřátel. `letec` je ve vzduchu a dá se zasáhnout jen při střemhlavu. */
@@ -109,14 +121,22 @@ let dalsiId = 1;
 const id = () => dalsiId++;
 const vzdalenost = (a, b) => Math.abs(a - b);
 
-export function novaHra() {
+/**
+ * @param sestava pole na hráče: { postava: 'luke'|'anabeth', npc?: boolean }.
+ *
+ * Bez argumentu je to pořád hra pro jednoho Luka, jako byla — na tom stojí
+ * testy i bot, a není důvod jim to měnit kvůli druhému hráči.
+ * Místo u stromu se nerozděluje podle toho, kdo je člověk a kdo NPC: slot 0
+ * kryje levou stranu, slot 1 pravou.
+ */
+export function novaHra(sestava = [{ postava: 'luke' }]) {
   return {
     cas: 0,
     konec: false,
     vyhra: false,
     skore: 0,
     zivotStromu: NASTAVENI.zivotStromu,
-    hraci: [novyHrac(-1.2)],
+    hraci: sestava.map((s, i) => novyHrac(i === 0 ? -1.2 : 1.2, s)),
     neprately: [],
     strely: [],
     duse: [],
@@ -132,9 +152,10 @@ export function novaHra() {
   };
 }
 
-function novyHrac(x) {
+function novyHrac(x, { postava = 'luke', npc = false } = {}) {
   return {
-    id: id(), x, y: 0, vy: 0, smer: 1,
+    id: id(), postava, npc,
+    x, y: 0, vy: 0, smer: 1,
     srdce: NASTAVENI.srdceNaStart,
     sekalOd: -99,
     nezranitelnyDo: 0,
@@ -302,12 +323,16 @@ function hraci(stav, dt, vstupy) {
       h.bazinaOd = stav.cas;
     }
 
-    const v = vstupy[i] ?? { smer: 0, utok: false };
+    const v = h.npc ? npcVstup(stav, h) : (vstupy[i] ?? { smer: 0, utok: false });
 
     // Oko je spirála, tedy hypnóza. Kdo se při pohledu pohne, přijde o srdce
     // A ZŮSTANE chvíli omámený — ten ztracený čas je ten skutečný trest.
     // Bez něj stojí ignorování oka jen srdce, a srdcí je dost.
-    if (stav.oko?.faze === 'diva') {
+    //
+    // Na NPC spirála neplatí. Není to laskavost: zmrznout je rozhodnutí hráče
+    // a trest za ně musí patřit jemu. Parťák, který zmrzne sám od sebe, by
+    // hráči bral srdce za něco, co neudělal.
+    if (stav.oko?.faze === 'diva' && !h.npc) {
       if ((v.smer !== 0 || v.utok || v.skok) && stav.cas >= h.omamenDo) {
         ubliz(stav, h);
         h.omamenDo = stav.cas + N.omameni;
@@ -329,7 +354,8 @@ function hraci(stav, dt, vstupy) {
 
     if (v.smer !== 0) {
       h.smer = v.smer;
-      h.x += v.smer * (vBazine ? N.rychlostVBazine : N.rychlostHrace) * dt;
+      const rychlost = vBazine ? N.rychlostVBazine : (h.npc ? N.rychlostNpc : N.rychlostHrace);
+      h.x += v.smer * rychlost * dt;
       h.x = Math.max(-N.draha, Math.min(N.draha, h.x));
     }
 
@@ -343,33 +369,103 @@ function hraci(stav, dt, vstupy) {
       }
     } else h.bazinaOd = null;
 
-    if (v.utok && stav.cas - h.sekalOd >= N.prodlevaSeknuti) {
+    if (v.utok && stav.cas - h.sekalOd >= prodlevaUtoku(h)) {
       h.sekalOd = stav.cas;
-      for (const n of stav.neprately) {
-        // Na ducha ve výšce se dá dosáhnout výskokem — proto se tu měří výšky
-        // a ne jen to, jestli zrovna klesá.
-        if (!vyskySedi(n, h, stav.cas)) continue;
-        const r = DRUHY[n.druh].polomer;
-        const rozdil = (n.x - h.x) * h.smer;          // kladné = před hrdinou
-        // Jen dopředu, ale počítá se okraj těla, ne střed — jinak by Poklop
-        // šel seknout, jen když na něm hrdina stojí.
-        if (rozdil + r > 0 && rozdil - r < N.dosahSeknuti) {
-          n.zivot -= 1;
-          if (!DRUHY[n.druh].boss) {                  // boss se neodhazuje
-            n.odhozDo = stav.cas + 0.18;
-            n.odhozSmer = h.smer;
-          }
-        }
-      }
+      if (haziSekeru(h)) hodSekeru(stav, h);
+      else seknout(stav, h);
     }
 
     // Jablko doplní jen to, co hrdina ztratil — nad výchozí počet srdcí ne.
     // Jinak si hned na startu utrhne obě a jablka ve hře nic neznamenají.
-    if (vzdalenost(h.x, 0) < N.dosahJablka && h.srdce < N.srdceNaStart) {
+    // NPC jablka nebere: stojí u kmene celou hru a snědlo by je dřív, než si
+    // jich hráč všimne.
+    if (!h.npc && vzdalenost(h.x, 0) < N.dosahJablka && h.srdce < N.srdceNaStart) {
       const j = stav.jablka.find(j => stav.cas >= j.zraleOd);
       if (j) { j.zraleOd = stav.cas + N.dorustJablka; h.srdce += 1; rekni(stav, 'Jablko. Jedno srdce zpátky.', 2); }
     }
   });
+}
+
+/** Anabeth jako NPC nemá meč na dosah — hází sekeru. Hráčka Anabeth seká. */
+function haziSekeru(h) {
+  return h.npc && h.postava === 'anabeth';
+}
+
+function prodlevaUtoku(h) {
+  const N = NASTAVENI;
+  if (!h.npc) return N.prodlevaSeknuti;
+  return haziSekeru(h) ? N.npcProdlevaSekery : N.npcProdlevaSeknuti;
+}
+
+function seknout(stav, h) {
+  const N = NASTAVENI;
+  for (const n of stav.neprately) {
+    // Na ducha ve výšce se dá dosáhnout výskokem — proto se tu měří výšky
+    // a ne jen to, jestli zrovna klesá.
+    if (!vyskySedi(n, h, stav.cas)) continue;
+    const r = DRUHY[n.druh].polomer;
+    const rozdil = (n.x - h.x) * h.smer;          // kladné = před hrdinou
+    // Jen dopředu, ale počítá se okraj těla, ne střed — jinak by Poklop
+    // šel seknout, jen když na něm hrdina stojí.
+    if (rozdil + r > 0 && rozdil - r < N.dosahSeknuti) {
+      n.zivot -= 1;
+      if (!DRUHY[n.druh].boss) {                  // boss se neodhazuje
+        n.odhozDo = stav.cas + 0.18;
+        n.odhozSmer = h.smer;
+      }
+    }
+  }
+}
+
+function hodSekeru(stav, h) {
+  stav.strely.push({
+    id: id(), x: h.x + h.smer * 0.5, smer: h.smer,
+    vyska: stredHrdiny(h), komu: 'nepritel',
+  });
+}
+
+// --- NPC parťák --------------------------------------------------------
+
+/**
+ * Mozek parťáka. Drží pravou stranu stromu a dál než na okraj bažiny nejde.
+ *
+ * Proč jen jednu stranu: bot z `tools/bot.mjs` umí hlídat obě a je tím lepší
+ * než jakékoliv dítě — parťák s jeho rozumem by hru odehrál za hráče. Tohle
+ * je schválně hloupější. Jeho práce je nepřítele zdržet, ne uklidit.
+ *
+ * Levá strana je tedy vždycky hráčova a Poklop na ni taky přichází: před ním
+ * jde 22 nepřátel a strany se střídají od levé, takže na něj sudé číslo vyjde
+ * vždy nalevo. Parťák se s ním proto nikdy nepotká a oko zůstane starost hráče.
+ */
+function npcVstup(stav, h) {
+  const N = NASTAVENI;
+  const klid = { smer: 0, utok: false, skok: false };
+  if (h.srdce <= 0) return klid;
+
+  // Jen svoje strana. Letec vysoko se ignoruje — sekne se po něm, až klesne.
+  const cil = stav.neprately
+    .filter(n => n.zivot > 0 && n.x > N.polomerKmene &&
+                 n.x - h.x < N.dohledNpc && dosazitelny(n, stav.cas))
+    .sort((a, b) => a.x - b.x)[0];
+
+  if (!cil) {
+    const domu = N.npcPost - h.x;
+    return { ...klid, smer: Math.abs(domu) < 0.15 ? 0 : Math.sign(domu) };
+  }
+
+  // Otáčení je věc parťáka, ne vstupu: když stojí a seká, `smer` by jinak
+  // zůstal z posledního kroku a sekal by do stromu.
+  h.smer = Math.sign(cil.x - h.x) || h.smer;
+
+  if (haziSekeru(h)) return { ...klid, utok: true };   // dohodí dál, než dojde
+
+  const rozdil = Math.abs(cil.x - h.x);
+  const dosah = N.dosahSeknuti + DRUHY[cil.druh].polomer;
+  if (rozdil < dosah && vyskySedi(cil, h, stav.cas)) return { ...klid, utok: true };
+  // Za bažinu ne. Nepřítel, co proklouzl ke kmeni, je ale nalevo od parťáka —
+  // proto se jde za cílem, ne pořád doprava.
+  const kam = Math.sign(cil.x - h.x);
+  return { ...klid, smer: kam > 0 && h.x >= N.npcAzK ? 0 : kam };
 }
 
 function ubliz(stav, h, zBaziny = false) {
@@ -384,7 +480,8 @@ function ubliz(stav, h, zBaziny = false) {
 function srazen(stav, h) {
   h.leziDo = stav.cas + NASTAVENI.srazenNa;
   h.srdce = 0;
-  rekni(stav, 'Vstávej! Strom to sám neubrání.', 3);
+  rekni(stav, h.npc ? 'Parťák je dole! Vem tu stranu za něj.'
+                    : 'Vstávej! Strom to sám neubrání.', 3);
 }
 
 // --- nepřátelé ---------------------------------------------------------
@@ -454,8 +551,21 @@ function nepratele(stav, dt) {
 function strely(stav, dt) {
   const N = NASTAVENI;
   stav.strely = stav.strely.filter(s => {
-    s.x += s.smer * N.rychlostStrely * dt;
+    const sekera = s.komu === 'nepritel';
+    s.x += s.smer * (sekera ? N.rychlostSekery : N.rychlostStrely) * dt;
     if (Math.abs(s.x) > N.prichod + 1) return false;
+
+    // Sekera Anabeth letí po svojí straně. Kmen jí nestojí v cestě, protože
+    // parťák hází jen po tom, co je před ním — od stromu pryč.
+    if (sekera) {
+      const cil = stav.neprately.find(n => n.zivot > 0 && vzdalenost(n.x, s.x) < 0.6 &&
+        Math.abs(stredNepritele(n, stav.cas) - s.vyska) < 1.0);
+      if (!cil) return true;
+      cil.zivot -= 1;
+      if (!DRUHY[cil.druh].boss) { cil.odhozDo = stav.cas + 0.18; cil.odhozSmer = s.smer; }
+      return false;
+    }
+
     // Kmen střelu zastaví — proto se za něj dá schovat.
     if (vzdalenost(s.x, 0) < N.polomerKmene * 0.55) return false;
     const zasah = stav.hraci.find(h => h.srdce > 0 && vzdalenost(h.x, s.x) < 0.5 &&

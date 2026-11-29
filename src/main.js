@@ -1,8 +1,8 @@
 // M3 — pět vln. Strom má život, nepřátelé jdou po něm. Duch útočí střemhlav,
 // jelen střílí, bažina na okrajích láká a ubírá, jablka na stromě léčí.
 import * as THREE from 'three';
-import { pripravKusy, kus, oblukSeknuti, svitciStrela, kruhPohledu, zarStromu,
-         natocKeKamere } from './stage.js';
+import { pripravKusy, kus, oblukSeknuti, svitciStrela, leticiSekera, kruhPohledu,
+         zarStromu, natocKeKamere } from './stage.js';
 import { obloha, teren, les, kameny, popredi, svetla, OBZOR } from './world.js';
 import { novaHra, krok, seknuti, dosazitelny, vyskaNepritele,
          NASTAVENI, DRUHY, VLNY, POZICE_JABLEK } from './rules.js';
@@ -40,8 +40,8 @@ let kameraX = 0;
 
 scene.add(obloha(), teren(), les(), kameny(), popredi(), svetla());
 
-await pripravKusy(['luke', 'kostrc', 'duch', 'jelen', 'poklop', 'duse', 'jablko',
-                   'strom', 'nahrobek', 'krkavcice', 'bazina']);
+await pripravKusy(['luke', 'anabeth', 'kostrc', 'duch', 'jelen', 'poklop', 'duse',
+                   'jablko', 'strom', 'nahrobek', 'krkavcice', 'bazina']);
 
 // --- kulisy ---
 const zar = zarStromu();
@@ -69,10 +69,36 @@ let predchoziZivot = null;
 let otresDo = 0;
 
 // --- hrající kusy ---
-const oblouk = oblukSeknuti();
-const meshHrace = kus('luke');
 const kruh = kruhPohledu();
-scene.add(oblouk, meshHrace, kruh);
+scene.add(kruh);
+
+// Slot 0 kryje levou stranu a je vždycky člověk, slot 1 pravou. Nevybraná
+// postava se tím pádem do hry dostane vždycky — buď jako druhý hráč, nebo
+// jako parťák, kterého vede hra sama.
+const SESTAVY = {
+  luke:    [{ postava: 'luke' },    { postava: 'anabeth', npc: true }],
+  anabeth: [{ postava: 'anabeth' }, { postava: 'luke',    npc: true }],
+  oba:     [{ postava: 'luke' },    { postava: 'anabeth' }],
+};
+const JMENA = { luke: 'Luke', anabeth: 'Anabeth' };
+let vybranaSestava = 'luke';     // ať „Hrát znovu“ nevrací k výběru
+
+let hrdinove = [];          // { mesh, oblouk, z } v pořadí stav.hraci
+
+function postavHrdiny() {
+  for (const h of hrdinove) {
+    scene.remove(h.mesh, h.oblouk);
+    h.mesh.material.dispose();
+    h.oblouk.material.dispose();
+  }
+  hrdinove = stav.hraci.map((h, i) => {
+    const mesh = kus(h.postava);
+    const oblouk = oblukSeknuti();
+    scene.add(mesh, oblouk);
+    // Každý ve své hloubce, ať se jejich desky neperou, když se minou.
+    return { mesh, oblouk, z: i === 0 ? -0.15 : 0.15 };
+  });
+}
 
 const meshJablek = POZICE_JABLEK.map(([x, y]) => {
   const m = kus('jablko');
@@ -86,10 +112,22 @@ const meshDusi = new Map();
 const meshStrel = new Map();
 
 let stav = novaHra();
-const ovl = ovladani([{ vlevo: ['KeyA', 'ArrowLeft'], vpravo: ['KeyD', 'ArrowRight'],
-                        utok: ['Space', 'Enter'], skok: ['KeyW', 'ArrowUp'] }]);
+const ovl = ovladani();          // obě sady kláves čte vždycky
+
+/**
+ * Když hraje jeden člověk, poslouchají ho obě sady — dítě u klávesnice sáhne
+ * po šipkách i po WASD a nemá se dohadovat s hrou, která je ta správná.
+ */
+function vstupy() {
+  const zaznamy = ovl.precti();
+  if (stav.hraci.filter(h => !h.npc).length >= 2) return zaznamy;
+  const [a, b] = zaznamy;
+  return [{ smer: a.smer || b.smer, utok: a.utok || b.utok, skok: a.skok || b.skok }];
+}
 
 const hud = document.getElementById('hud');
+const hud2 = document.getElementById('hud2');
+const vyber = document.getElementById('vyber');
 const pruhStromu = document.querySelector('#strom .pruh');
 const vyplnStromu = document.querySelector('#strom .pruh i');
 const suk = document.getElementById('suk');
@@ -100,8 +138,43 @@ const nacitani = document.getElementById('nacitani');
 nacitani.classList.add('pryc');
 nacitani.addEventListener('transitionend', () => nacitani.remove(), { once: true });
 
+// --- výběr postav ---
+// Hra se do výběru smí vrátit bez načtení stránky, aby šlo rychle vyzkoušet
+// druhou postavu — načítání textur trvá a dítě by u něj čekalo zbytečně.
+function naVyber() {
+  bezi = false;
+  konecPanel.hidden = true;
+  vyber.hidden = false;
+  document.body.classList.remove('hraje');
+  vyber.querySelector('button')?.focus();
+}
+
+function zacni(klic) {
+  vybranaSestava = klic;
+  uklidMeshe();
+  stav = novaHra(SESTAVY[klic]);
+  postavHrdiny();
+  predchoziZivot = null;
+  otresDo = 0;
+  skonceniV = null;
+  vyber.hidden = true;
+  document.body.classList.add('hraje');
+  bezi = true;
+  minuly = performance.now();
+}
+
+for (const b of vyber.querySelectorAll('button[data-sestava]')) {
+  b.addEventListener('click', e => {
+    // Bez tohohle by tlačítko zůstalo zaostřené a první mezerník ve hře
+    // by ho zmáčkl znovu — mezerník je přitom útok.
+    e.currentTarget.blur();
+    zacni(e.currentTarget.dataset.sestava);
+  });
+}
+
 // --- herní smyčka ---
 let pauza = false;
+let bezi = false;
 let minuly = performance.now();
 
 renderer.setAnimationLoop(ted => {
@@ -109,15 +182,21 @@ renderer.setAnimationLoop(ted => {
   // prohnal celou hru naráz a hrdina by okamžitě umřel.
   const dt = Math.min(0.05, (ted - minuly) / 1000);
   minuly = ted;
-  if (!pauza) krok(stav, dt, ovl.precti());
+  if (bezi && !pauza) krok(stav, dt, vstupy());
   srovnej();
   vedKameru(dt, ted / 1000);
   renderer.render(scene, camera);
 });
 
+naVyber();
+
 /** Kamera: měkce za hrdinou, s nepatrným pohupováním. */
 function vedKameru(dt, t) {
-  const cil = stav.hraci[0].x * SLEDOVANI;
+  // Kamera drží střed mezi hráči, ne jednoho z nich — jinak by druhý hráč
+  // jezdil k okraji obrazovky podle toho, kam běží ten první.
+  const lide = stav.hraci.filter(h => !h.npc);
+  const stred = lide.reduce((a, h) => a + h.x, 0) / (lide.length || 1);
+  const cil = stred * SLEDOVANI;
   kameraX += (cil - kameraX) * Math.min(1, dt * 2.6);        // dojíždí, netrhá
   camera.position.set(kameraX + Math.sin(t * 0.37) * 0.09,
                       3.4 + Math.sin(t * 0.53) * 0.05,
@@ -127,39 +206,7 @@ function vedKameru(dt, t) {
 
 /** Přenese stav pravidel na to, co je vidět. */
 function srovnej() {
-  const h = stav.hraci[0];
-  const lezi = stav.cas < h.leziDo;
-
-  const jde = !lezi && Math.abs(h.x - (meshHrace.userData.predX ?? h.x)) > 0.0005;
-  meshHrace.userData.predX = h.x;
-  const vypad = lezi ? null : seknuti(h, stav.cas);
-  const posun = vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.45 * h.smer;
-
-  const poskok = jde && h.y <= 0 ? Math.abs(Math.sin(stav.cas * 9)) * 0.07 : 0;
-  meshHrace.position.set(h.x + posun, h.y + poskok, 0);
-  const omamen = stav.cas < h.omamenDo;
-  meshHrace.rotation.z = lezi
-    ? h.smer * 1.35                                    // sražený leží na zemi
-    : omamen ? Math.sin(stav.cas * 13) * 0.12          // omámený se motá
-    : (jde ? -h.smer * 0.05 : 0)
-      + (vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.18 * -h.smer)
-      + (h.y > 0 ? -h.smer * 0.14 : 0);                // ve skoku se nakloní
-  // Po zásahu bliká, ať je vidět, že je chvíli nezranitelný.
-  meshHrace.visible = lezi || stav.cas >= h.nezranitelnyDo || Math.floor(stav.cas * 12) % 2 === 0;
-  natocKeKamere(meshHrace, camera);
-
-  if (vypad === null) {
-    oblouk.visible = false;
-  } else {
-    oblouk.visible = true;
-    oblouk.position.set(h.x + h.smer * 0.95, h.y + 1.0, 0.5);
-    const r = 1.05 + vypad * 0.4;                      // odpovídá dosahu seknutí
-    oblouk.scale.set(h.smer * r, r, 1);
-    // Nejvíc je vidět uprostřed švihu, ne na začátku — jinak to zmizí dřív,
-    // než si toho hráč všimne.
-    oblouk.material.opacity = Math.sin(vypad * Math.PI) * 0.95;
-    oblouk.material.transparent = true;
-  }
+  stav.hraci.forEach((h, i) => hrdinove[i] && srovnejHrdinu(h, hrdinove[i]));
 
   skupina(stav.neprately, meshNepratel, n => n.druh, (m, n) => {
     const nadZemi = vyskaNepritele(n, stav.cas);
@@ -195,9 +242,12 @@ function srovnej() {
     m.material.opacity = Math.min(1, (NASTAVENI.zivotDuse - stari) / 1.5);
   });
 
-  skupina(stav.strely, meshStrel, () => '@strela', (m, s) => {
+  skupina(stav.strely, meshStrel, s => s.komu === 'nepritel' ? '@sekera' : '@strela', (m, s) => {
     m.position.set(s.x, s.vyska, 0.3);
-    m.rotation.z = Math.sin(stav.cas * 30 + s.id) * 0.1;
+    // Sekera se za letu točí, jelenova střela se jen chvěje.
+    m.rotation.z = s.komu === 'nepritel'
+      ? -s.smer * stav.cas * 14
+      : Math.sin(stav.cas * 30 + s.id) * 0.1;
   });
 
   srovnejStrom();
@@ -220,7 +270,44 @@ function srovnej() {
     m.visible = !!j && stav.cas >= j.zraleOd;
   });
 
-  srovnejHud(h);
+  srovnejHud();
+}
+
+/** Jeden hrdina: chůze, výpad, skok, sražení. Platí pro hráče i pro parťáka. */
+function srovnejHrdinu(h, { mesh, oblouk, z }) {
+  const lezi = stav.cas < h.leziDo;
+
+  const jde = !lezi && Math.abs(h.x - (mesh.userData.predX ?? h.x)) > 0.0005;
+  mesh.userData.predX = h.x;
+  const vypad = lezi ? null : seknuti(h, stav.cas);
+  const posun = vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.45 * h.smer;
+
+  const poskok = jde && h.y <= 0 ? Math.abs(Math.sin(stav.cas * 9)) * 0.07 : 0;
+  mesh.position.set(h.x + posun, h.y + poskok, z);
+  const omamen = stav.cas < h.omamenDo;
+  mesh.rotation.z = lezi
+    ? h.smer * 1.35                                    // sražený leží na zemi
+    : omamen ? Math.sin(stav.cas * 13) * 0.12          // omámený se motá
+    : (jde ? -h.smer * 0.05 : 0)
+      + (vypad === null ? 0 : Math.sin(vypad * Math.PI) * 0.18 * -h.smer)
+      + (h.y > 0 ? -h.smer * 0.14 : 0);                // ve skoku se nakloní
+  // Po zásahu bliká, ať je vidět, že je chvíli nezranitelný.
+  mesh.visible = lezi || stav.cas >= h.nezranitelnyDo || Math.floor(stav.cas * 12) % 2 === 0;
+  natocKeKamere(mesh, camera);
+
+  // Anabeth jako parťák sekeru hází — oblouk seknutí by u ní lhal.
+  if (vypad === null || (h.npc && h.postava === 'anabeth')) {
+    oblouk.visible = false;
+    return;
+  }
+  oblouk.visible = true;
+  oblouk.position.set(h.x + h.smer * 0.95, h.y + 1.0, z + 0.5);
+  const r = 1.05 + vypad * 0.4;                        // odpovídá dosahu seknutí
+  oblouk.scale.set(h.smer * r, r, 1);
+  // Nejvíc je vidět uprostřed švihu, ne na začátku — jinak to zmizí dřív,
+  // než si toho hráč všimne.
+  oblouk.material.opacity = Math.sin(vypad * Math.PI) * 0.95;
+  oblouk.material.transparent = true;
 }
 
 /**
@@ -253,7 +340,9 @@ function skupina(prvky, mapa, druh, uprav) {
     let m = mapa.get(p.id);
     if (!m) {
       const jmeno = druh(p);
-      m = jmeno === '@strela' ? svitciStrela() : kus(jmeno);
+      m = jmeno === '@strela' ? svitciStrela()
+        : jmeno === '@sekera' ? leticiSekera()
+        : kus(jmeno);
       mapa.set(p.id, m);
       scene.add(m);
     }
@@ -268,16 +357,41 @@ function skupina(prvky, mapa, druh, uprav) {
   }
 }
 
-function srovnejHud(h) {
-  // ♥ a ♡ místo ❤ — to se v prohlížeči kreslí jako emoji a je bílé.
+// ♥ a ♡ místo ❤ — to se v prohlížeči kreslí jako emoji a je bílé.
+function srdceText(h) {
   const plna = Math.max(0, h.srdce);
-  const srdce = '♥'.repeat(plna) + '♡'.repeat(Math.max(0, NASTAVENI.srdceNaStart - plna));
+  return '♥'.repeat(plna) + '♡'.repeat(Math.max(0, NASTAVENI.srdceNaStart - plna));
+}
+
+function srovnejHud() {
+  const lide = stav.hraci.filter(h => !h.npc);
+  const h = lide[0];
+  if (!h) return;
+
+  const srdce = srdceText(h);
   const vlna = stav.vlna < 0 ? '' : `vlna ${stav.vlna + 1}/${VLNY.length}`;
-  if (hud.dataset.klic !== srdce + vlna) {
-    hud.dataset.klic = srdce + vlna;
-    hud.innerHTML = `<span class="srdce">${srdce}</span><span class="duse"></span><span class="vlna">${vlna}</span>`;
+  const klic = h.postava + srdce + vlna;
+  if (hud.dataset.klic !== klic) {
+    hud.dataset.klic = klic;
+    hud.innerHTML = `<span><span class="kdo">${JMENA[h.postava]}</span>` +
+      `<span class="srdce">${srdce}</span></span>` +
+      `<span class="duse"></span><span class="vlna">${vlna}</span>`;
   }
   hud.querySelector('.duse').textContent = `duše ${stav.skore}`;
+
+  // Druhý rámeček patří druhému hráči, a když hraje jeden, parťákovi. I u něj
+  // je potřeba vidět, že je dole — tu stranu pak nikdo nedrží.
+  const druhy = lide[1] ?? stav.hraci.find(x => x.npc);
+  hud2.hidden = !druhy;
+  if (druhy) {
+    const popis = JMENA[druhy.postava] + (druhy.npc ? ' · parťák' : '');
+    const klic2 = popis + srdceText(druhy);
+    if (hud2.dataset.klic !== klic2) {
+      hud2.dataset.klic = klic2;
+      hud2.innerHTML = `<span class="kdo">${popis}</span>` +
+        `<span class="srdce">${srdceText(druhy)}</span>`;
+    }
+  }
 
   const podil = Math.max(0, stav.zivotStromu) / NASTAVENI.zivotStromu;
   vyplnStromu.style.width = `${podil * 100}%`;
@@ -289,7 +403,9 @@ function srovnejHud(h) {
 
   const skonceno = stav.konec || stav.vyhra;
   if (skonceno && skonceniV === null) skonceniV = stav.cas;
-  konecPanel.hidden = !skonceno;
+  // `bezi` je tu proto, že po návratu na výběr zůstává stav dohrané hry —
+  // bez něj by se obrazovka konce hned vrátila zpátky pod výběr.
+  konecPanel.hidden = !bezi || !skonceno;
   if (skonceno) konecText.textContent = stav.vyhra ? 'Ubránil jsi strom života!' : 'Strom padl…';
 }
 
@@ -298,19 +414,22 @@ function srovnejHud(h) {
 let skonceniV = null;
 const PAUZA_PO_KONCI = 1.2;
 
-function znovu() {
+function uklidMeshe() {
   for (const mapa of [meshNepratel, meshDusi, meshStrel]) {
     for (const [, m] of mapa) { scene.remove(m); m.material.dispose(); }
     mapa.clear();
   }
-  stav = novaHra();
-  predchoziZivot = null;
-  otresDo = 0;
-  skonceniV = null;
-  minuly = performance.now();
 }
-document.getElementById('znovu').addEventListener('click', znovu);
+
+/** Znovu s toutéž sestavou. Kdo chce jinou, jde přes „Jiné postavy“. */
+function znovu() { zacni(vybranaSestava); }
+
+document.getElementById('znovu').addEventListener('click', e => { e.currentTarget.blur(); znovu(); });
+document.getElementById('jine').addEventListener('click', e => { e.currentTarget.blur(); naVyber(); });
 addEventListener('keydown', e => {
+  // Na obrazovce výběru mezerník nic nespouští — jinak by se hra rozjela
+  // dřív, než si dítě stihne vybrat postavu.
+  if (!bezi) return;
   if (!(stav.konec || stav.vyhra)) return;
   if (skonceniV === null || stav.cas - skonceniV < PAUZA_PO_KONCI) return;
   if (e.code === 'Space' || e.code === 'Enter') znovu();
@@ -336,4 +455,6 @@ globalThis.ladeni = {
     srovnej();
   },
   znovu,
+  zacni,                 // 'luke' | 'anabeth' | 'oba' — přeskočí výběr
+  naVyber,
 };

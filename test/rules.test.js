@@ -930,3 +930,170 @@ test('prázdné vstupy znamenají žádný vstup: hra nespadne a hrdina stojí',
   });
   assert.equal(s.hraci[0].x, x0);
 });
+
+// --- 14. NPC parťák ---
+//
+// Parťák se řídí vnitřní funkcí npcVstup(), která se neexportuje, takže se
+// testuje jen přes krok(). Hráč v těchhle testech nedělá nic (prázdný vstup).
+
+const SESTAVA_S_PARTAKEM = [{ postava: 'luke' }, { postava: 'anabeth', npc: true }];
+
+// Hra pro člověka (slot 0, vlevo) a parťáka (slot 1, vpravo). Vlny samy nechodí.
+function sPartakem(postava = 'anabeth') {
+  const s = novaHra([{ postava: 'luke' }, { postava, npc: true }]);
+  s.dalsiVlnaV = Infinity;
+  s.spawnyVlny = [];
+  return s;
+}
+
+// Nepřítel, který stojí na místě, dokud ho něco neodhodí: nikam nejde ani nekouše.
+const stoji = { odhozDo: Infinity };
+
+test('novaHra() bez argumentu: jeden hráč, Luke, vlevo od stromu, ne NPC', () => {
+  const s = novaHra();
+  assert.equal(s.hraci.length, 1);
+  assert.equal(s.hraci[0].x, -1.2);
+  assert.equal(s.hraci[0].postava, 'luke');
+  assert.equal(s.hraci[0].npc, false);
+});
+
+test('novaHra() se sestavou: slot 0 vlevo, slot 1 vpravo a označený jako NPC', () => {
+  const s = novaHra(SESTAVA_S_PARTAKEM);
+  assert.equal(s.hraci.length, 2);
+  assert.equal(s.hraci[0].x, -1.2);
+  assert.equal(s.hraci[0].npc, false);
+  assert.equal(s.hraci[1].x, 1.2);
+  assert.equal(s.hraci[1].postava, 'anabeth');
+  assert.equal(s.hraci[1].npc, true);
+});
+
+for (const postava of ['luke', 'anabeth']) {
+  test(`parťák (${postava}) si sám poradí s Kostrčem, který přijde zprava`, () => {
+    const s = sPartakem(postava);
+    const hrac = s.hraci[0];
+    const x0 = hrac.x;
+    pridej(s, 'kostrc', N.prichod);
+    for (let i = 0; i < 20 * 60 && s.neprately.length; i++) krok(s, DT, [nic]);
+    assert.equal(s.neprately.length, 0);
+    assert.equal(s.duse.length, DRUHY.kostrc.duse);      // zabitý, ne jen zmizelý
+    assert.equal(hrac.x, x0);                            // člověk nehnul prstem
+  });
+}
+
+test('parťák nejde za npcAzK, ani když je cíl dál', () => {
+  const s = sPartakem('luke');
+  const npc = s.hraci[1];
+  // Kostrč mimo dosah seknutí z npcAzK, který nikam nejde.
+  const n = pridej(s, 'kostrc', N.npcAzK + N.dosahSeknuti + 0.5, stoji);
+  let nejdal = npc.x;
+  for (let i = 0; i < 5 * 60; i++) {
+    krok(s, DT, [nic]);
+    nejdal = Math.max(nejdal, npc.x);
+  }
+  assert.equal(n.zivot, DRUHY.kostrc.zivot);             // opravdu byl mimo dosah
+  assert.ok(nejdal > N.npcAzK - 0.1, `šel k mezi: ${nejdal}`);   // jinak by test nic neměřil
+  // krok je diskrétní, takže o jeden krok chůze může mez přeběhnout
+  assert.ok(nejdal <= N.npcAzK + N.rychlostNpc * DT + 1e-9, `nejdál x = ${nejdal}`);
+});
+
+test('parťák nejde nalevo od kmene za nepřítelem na hráčově straně', () => {
+  const s = sPartakem('luke');
+  const npc = s.hraci[1];
+  const n = pridej(s, 'kostrc', -3, stoji);
+  let nejblizKmeni = npc.x;
+  for (let i = 0; i < 5 * 60; i++) {
+    krok(s, DT, [nic]);
+    nejblizKmeni = Math.min(nejblizKmeni, npc.x);
+  }
+  assert.ok(nejblizKmeni > 0, `nejblíž k nepříteli x = ${nejblizKmeni}`);
+  assert.equal(n.zivot, DRUHY.kostrc.zivot);
+});
+
+test('strom vydrží s parťákem déle než bez něj', () => {
+  // Měří se v okamžiku, kdy bez parťáka strom padne: kolik to je vteřin, na
+  // tom nezáleží, hlavně ať jsou kroky v obou hrách stejné.
+  const bez = novaHra();
+  let kroku = 0;
+  while (!bez.konec && kroku < 600 * 60) { krok(bez, DT, [nic]); kroku++; }
+  assert.equal(bez.konec, true);
+
+  const s = novaHra(SESTAVA_S_PARTAKEM);
+  for (let i = 0; i < kroku; i++) krok(s, DT, [nic]);
+  assert.ok(s.zivotStromu > bez.zivotStromu, `s parťákem ${s.zivotStromu}, bez ${bez.zivotStromu}`);
+});
+
+test('parťák hru za hráče nevyhraje: s prázdným vstupem pořád prohraje', () => {
+  const s = novaHra(SESTAVA_S_PARTAKEM);
+  for (let i = 0; i < 600 * 60 && !s.konec && !s.vyhra; i++) krok(s, DT, [nic]);
+  assert.equal(s.vyhra, false);
+  assert.equal(s.konec, true);
+});
+
+test('NPC Anabeth místo seknutí hází sekeru a nepřítel před ní o život přijde', () => {
+  const s = sPartakem('anabeth');
+  const n = pridej(s, 'kostrc', N.npcAzK + 0.5, { ...stoji, zivot: 5 });
+  krok(s, DT, [nic]);
+  assert.ok(s.strely.some(st => st.komu === 'nepritel'), 'sekera ve strely');
+  assert.equal(n.zivot, 5);                              // ještě letí
+  kroky(s, 1);
+  assert.ok(n.zivot < 5, `zivot ${n.zivot}`);
+});
+
+test('sekera letí rychlostSekery a kmen ji nemaže (letí od stromu pryč)', () => {
+  const s = sPartakem('anabeth');
+  s.hraci[1].x = N.draha;                                // mimo dosah, ať ji nic nezasáhne
+  // U kmene by střelu bez `komu` smazalo; sekeru ne.
+  s.strely.push({ id: 1, x: 0.2, smer: 1, vyska: 1, komu: 'nepritel' });
+  krok(s, DT, [nic]);
+  assert.equal(s.strely.length, 1);
+  assert.ok(Math.abs(s.strely[0].x - (0.2 + N.rychlostSekery * DT)) < 1e-9);
+});
+
+test('jelenova střela (bez komu) pořád zraní hráče', () => {
+  const s = sPartakem();
+  s.hraci[0].x = -2;                                     // mimo dosah jablek
+  pridej(s, 'jelen', -DRUHY.jelen.zastavNa);
+  let strela = null;
+  for (let i = 0; i < 5 * 60 && !strela; i++) { krok(s, DT, [nic]); strela = s.strely[0]; }
+  assert.ok(strela, 'jelen vystřelil');
+  assert.equal(strela.komu, undefined);
+  kroky(s, 1);
+  assert.equal(s.strely.length, 0);
+  assert.equal(s.hraci[0].srdce, N.srdceNaStart - 1);
+});
+
+test('jelenovu střelu (bez komu) pořád zastaví kmen', () => {
+  const s = sPartakem();
+  s.hraci[0].x = 1;                                      // za kmenem, plná srdce
+  pridej(s, 'jelen', -DRUHY.jelen.zastavNa);
+  let strela = null;
+  for (let i = 0; i < 5 * 60 && !strela; i++) { krok(s, DT, [nic]); strela = s.strely[0]; }
+  assert.ok(strela, 'jelen vystřelil');
+  kroky(s, 1);
+  assert.equal(s.strely.length, 0);
+  for (const h of s.hraci) assert.equal(h.srdce, N.srdceNaStart);
+});
+
+test('když se Poklop dívá, parťák se hýbe i útočí a o srdce nepřijde, člověk za totéž ano', () => {
+  const s = sPartakem('luke');
+  const [clovek, npc] = s.hraci;
+  clovek.x = -3;
+  s.oko = { faze: 'diva', do: Infinity };
+  pridej(s, 'kostrc', N.prichod - 1);
+  const x0 = npc.x;
+  kroky(s, 1, { smer: 1, utok: true });                  // vstup patří člověku
+  assert.notEqual(npc.x, x0, 'parťák se hnul');
+  assert.ok(npc.sekalOd > -99, 'parťák sekl');
+  assert.equal(npc.srdce, N.srdceNaStart);
+  assert.equal(clovek.srdce, N.srdceNaStart - 1);        // stejný vstup ho přistihl
+});
+
+test('NPC nesebere jablko, ani když stojí u kmene s jedním srdcem', () => {
+  const s = sPartakem();
+  const npc = s.hraci[1];
+  npc.x = 0;
+  npc.srdce = 1;
+  kroky(s, 1.5);
+  assert.equal(npc.srdce, 1);
+  assert.ok(s.jablka.every(j => j.zraleOd === 0));
+});

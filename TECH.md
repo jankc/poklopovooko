@@ -120,3 +120,14 @@ byly pro živého hráče nehratelné. Zkoušel jsem mu přidat lidské zpoždě
 podle toho, jak přesně se nastaví, vychází jednou že rychlejší hráč prohrává
 víc než pomalejší, a jindy že je hra bez chyby. **Obtížnost se nastavuje podle
 hraní živého člověka.** Bot k ní jen hlídá, že je hra pořád dohratelná.
+
+## Vývojový server nesmí cachovat
+
+`python3 -m http.server` neposílá nic proti cache, takže prohlížeč drží staré
+moduly i po jejich změně. Hra se pak tváří, že úprava nezabrala — a jednou mě
+to stálo půl hodiny hledání chyby, která v souborech dávno nebyla.
+
+U téhle hry je to horší než obyčejná otrava: **obtížnost se ladí podle toho, jak
+se hraje**, takže hrát starou verzi znamená dostat zpětnou vazbu na něco jiného,
+než co je v kódu. Proto `tools/server.py` — osm řádků, které přidají
+`Cache-Control: no-store`.
