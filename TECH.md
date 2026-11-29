@@ -75,8 +75,19 @@ Do první verze se kreslí kódem.
 ## Ovládání
 Klávesnice i dotyk, obojí najednou.
 - **Počítač**: hráč 1 WASD + mezerník, hráč 2 šipky + Enter. Dva u jedné klávesnice.
-- **Tablet/telefon**: páčka na obrazovce + tlačítko útoku. Jeden hráč.
+- **Tablet/telefon**: dvě šipky, skok a sek na obrazovce. Jeden hráč.
 - Přes Pointer Events, aby to byl jeden kód pro myš i prst.
+
+Místo páčky dvě šipky. Hraje se jen doleva a doprava, takže páčka nic nepřidá —
+zato má mrtvý střed a ujíždí pod palcem. Tlačítko se trefí.
+
+Ovládací prvky mají **vlastní „kódy kláves"** (`Dotyk:vlevo` a spol.) a sedí
+v mapě prvního hráče vedle `KeyA`. Prst tím pádem dědí všechno, co už platilo
+pro klávesnici — jednorázový útok, později stisknutá strana vyhrává — a v kódu
+na to není jediná zvláštní větev.
+
+**Hraje se jen na šířku.** Na výšku je vidět sotva třetina arény a nepřátelé by
+přicházeli odnikud; hra se proto na tu dobu zastaví a vyzve k otočení.
 
 ## Vývoj
 - Pravidla hry (vlny, Poklopovo oko, zásahy) v modulu, který **neimportuje three**.

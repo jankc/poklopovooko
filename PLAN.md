@@ -138,8 +138,20 @@ hodem. Obojí zkoušeno a zavrženo, ne odhadnuto.
 99 testů.
 **Děti to zatím nehrály.**
 
-### M6 — Dotyk
-Páčka na obrazovce a tlačítko útoku. Jeden hráč na tabletu.
+### M6 — Dotyk  ✅ hotovo
+Dvě šipky, skok a sek na obrazovce. Jeden hráč na tabletu.
+
+Místo páčky dvě šipky: hraje se jen doleva a doprava, takže páčka nic nepřidá,
+zato má mrtvý střed a ujíždí pod palcem. Prvky se chovají jako klávesy se
+svým vlastním kódem, takže v pravidlech ani ve vstupu není pro dotyk zvláštní
+větev — viz `TECH.md`.
+
+Hraje se jen na šířku. Na výšku je vidět sotva třetina arény, takže se hra
+zastaví a vyzve k otočení. Na dotyku taky zmizí legenda kláves a volba „oba" —
+dva hráči na jedné sadě tlačítek na obrazovce nedávají smysl.
+
+`input.js` testy nemá, protože potřebuje DOM; ověřeno v prohlížeči.
+**Děti to zatím nehrály.**
 
 ---
 

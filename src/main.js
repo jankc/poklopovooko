@@ -188,6 +188,17 @@ renderer.setAnimationLoop(ted => {
   renderer.render(scene, camera);
 });
 
+// Na výšku je vidět sotva třetina arény, takže se na tu dobu hra zastaví —
+// jinak by dítě po otočení tabletu našlo spadlý strom. Výzva k otočení je
+// v index.html, tohle je jen ta pauza.
+const naVysku = matchMedia('(pointer: coarse) and (orientation: portrait)');
+function hlidejOtoceni() {
+  pauza = naVysku.matches;
+  if (!pauza) minuly = performance.now();
+}
+naVysku.addEventListener('change', hlidejOtoceni);
+hlidejOtoceni();
+
 naVyber();
 
 /** Kamera: měkce za hrdinou, s nepatrným pohupováním. */
@@ -460,4 +471,7 @@ globalThis.ladeni = {
   znovu,
   zacni,                 // 'luke' | 'anabeth' | 'oba' — přeskočí výběr
   naVyber,
+  // Co zrovna hlásí ovládání. Na dotyk se jinak nedá podívat jinak než přes
+  // snímky, a ty se v cizím prohlížeči dají uspat.
+  vstupy,
 };

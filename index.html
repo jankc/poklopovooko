@@ -7,7 +7,43 @@
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d131c; }
-  canvas { display: block; }
+  /* Na dotykovém displeji nesmí tažení po plátně rolovat stránkou ani
+     přibližovat — prst po něm jezdí celou hru. */
+  canvas { display: block; touch-action: none; }
+
+  /* --- ovládání prstem --------------------------------------------------
+     Místo páčky dvě šipky: hraje se jen doleva a doprava, a tlačítko se
+     trefuje líp než páčka, která má mrtvý střed a ujíždí pod palcem. */
+  #dotyk {
+    display: none; position: fixed; left: 0; right: 0; bottom: 0;
+    justify-content: space-between; align-items: flex-end;
+    padding: 0 max(14px, env(safe-area-inset-left)) 16px max(14px, env(safe-area-inset-right));
+    pointer-events: none;
+  }
+  body.hraje.dotyk #dotyk { display: flex; }
+  @media (pointer: coarse) { body.hraje #dotyk { display: flex; } }
+  #dotyk div { display: flex; gap: 12px; pointer-events: auto; }
+  #dotyk span {
+    display: grid; place-items: center;
+    width: 74px; height: 74px; border-radius: 50%;
+    font: 600 15px/1 system-ui, sans-serif; color: #eaf3ff;
+    background: #16202ec0; border: 2px solid #ffffff33;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #dotyk span.sipka { font-size: 30px; }
+  #dotyk span.drzeno { background: #2b4668e0; border-color: #7fc8ff; }
+
+  /* Na výšku je vidět sotva třetina arény, takže nepřátelé přicházejí odnikud.
+     Hrát se dá jen na šířku. */
+  #otoc {
+    display: none; position: fixed; inset: 0; z-index: 9;
+    place-content: center; justify-items: center; gap: 14px; text-align: center;
+    background: #0d131cf2; color: #cfe2f7; padding: 24px;
+    font: 600 20px/1.5 system-ui, sans-serif;
+  }
+  @media (pointer: coarse) and (orientation: portrait) { #otoc { display: grid; } }
+  #otoc small { font-weight: 400; font-size: 15px; color: #8fa6c4; }
   #nacitani {
     position: fixed; inset: 0; display: grid; place-items: center;
     font: 600 20px/1.4 system-ui, sans-serif; color: #8fa6c4;
@@ -74,6 +110,22 @@
   #vyber kbd {
     font: 600 12px/1 ui-monospace, monospace; color: #eaf3ff;
     background: #26344a; border-radius: 4px; padding: 3px 5px;
+  }
+  /* Tablet na šířku je nízký — výběr se musí vejít bez rolování, jinak si
+     dítě ani nepřečte, jak se hra jmenuje. */
+  @media (max-height: 520px) {
+    #vyber { gap: 10px; padding: 12px; }
+    #vyber h1 { font-size: clamp(22px, 5vw, 30px); }
+    #vyber p { font-size: 14px; }
+    #vyber button { width: 122px; padding: 8px 8px 10px; font-size: 16px; }
+    #vyber button .kresby { height: 68px; }
+    #vyber button small { font-size: 11px; }
+  }
+  /* Na dotyku nemá legenda kláves co dělat — a dva hráči na jedné sadě
+     tlačítek na obrazovce taky ne. */
+  @media (pointer: coarse) {
+    #vyber .klavesy, #vyber .klavesy ~ p,
+    #vyber button[data-sestava="oba"] { display: none; }
   }
   #strom {
     position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
@@ -162,6 +214,24 @@
           <td><kbd>←</kbd> <kbd>→</kbd></td><td><kbd>↑</kbd></td><td><kbd>Enter</kbd></td></tr>
     </table>
     <p><small>Když hraje jeden, poslouchají ho obě sady kláves.</small></p>
+  </div>
+
+  <!-- Ovládání prstem. Nejsou to <button>, protože mezerník a Enter patří hře,
+       ne zaostřenému tlačítku — prst si vystačí s pointer events. -->
+  <div id="dotyk" aria-hidden="true">
+    <div>
+      <span class="sipka" data-ovladani="vlevo">◀</span>
+      <span class="sipka" data-ovladani="vpravo">▶</span>
+    </div>
+    <div>
+      <span data-ovladani="skok">skok</span>
+      <span data-ovladani="utok">sek</span>
+    </div>
+  </div>
+
+  <div id="otoc">
+    Otoč tablet na šířku
+    <small>Hraje se po přímce doleva a doprava.<br>Na výšku by nepřátelé přicházeli odnikud.</small>
   </div>
 
   <div id="konec" hidden>
