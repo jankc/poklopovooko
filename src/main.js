@@ -199,6 +199,18 @@ function hlidejOtoceni() {
 naVysku.addEventListener('change', hlidejOtoceni);
 hlidejOtoceni();
 
+// Pojistka: kdyby se stránku přesto povedlo zvětšit, byla by hra u konce —
+// přes celou obrazovku se nedá rolovat a zpátky se nikdo netrefí. Tohle to
+// aspoň řekne nahlas a poradí. Když se nápis ukáže, znamená to, že zábrany
+// proti přibližování v input.js na tomhle prohlížeči nestačily.
+const vyhled = globalThis.visualViewport;
+if (vyhled) {
+  const napisZoom = document.getElementById('zoom');
+  const hlidejZoom = () => napisZoom.classList.toggle('videt', vyhled.scale > 1.02);
+  vyhled.addEventListener('resize', hlidejZoom);
+  hlidejZoom();
+}
+
 naVyber();
 
 /** Kamera: měkce za hrdinou, s nepatrným pohupováním. */

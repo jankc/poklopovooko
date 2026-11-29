@@ -153,3 +153,25 @@ obrazovka slibovala. Odhalilo se to až tím, že jsem zmáčkl skutečnou kláv
 místo volání funkce.
 
 Prodlevy, které mají běžet i mimo hru, měří `performance.now()`, ne `stav.cas`.
+
+## Přibližování na tabletu hru ukončí
+
+Rychlé ťukání na tlačítko útoku si prohlížeč přebere jako „přibliž sem".
+A protože hra běží přes celou obrazovku a nedá se v ní rolovat, zvětšenou
+stránku už hráč nemá jak vrátit — hra tím pro něj skončí. Není to kosmetická
+vada, je to konec partie.
+
+Jedno opatření nestačí, každý prohlížeč poslouchá něco jiného:
+
+- `user-scalable=no` v hlavičce stránky — poslechne Android, **iOS ne**,
+- `touch-action: manipulation` na stránce vypne přibližování dvojím ťuknutím
+  i tam, kam hráč ťukne vedle tlačítka,
+- `touch-action: none` na samotných tlačítkách,
+- `preventDefault` na `touchstart` tlačítek,
+- `preventDefault` na `gesturestart` a spol. — **na iOS jediná cesta, jak
+  zarazit roztažení dvěma prsty**,
+- `preventDefault` na `dblclick`.
+
+Navrch hlídá `visualViewport.scale`: když se stránka přesto zvětší, naskočí
+nahoře nápis, jak se vrátit zpátky. Ten nápis je zároveň signál, že zábrany
+na daném prohlížeči nestačily.

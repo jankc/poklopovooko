@@ -85,11 +85,26 @@ export function ovladani(mapy = MAPY) {
   const prstTahne = (e) => prestup(e.pointerId, podPrstem(e));
   const prstNahoru = (e) => prestup(e.pointerId, null);
 
+  // Přibližování musí pryč. Hra je přes celou obrazovku a nedá se v ní rolovat,
+  // takže jednou zvětšenou stránku hráč nemá jak vrátit a hra tím pro něj
+  // skončí. `user-scalable=no` v hlavičce stránky poslechne Android, ale iOS
+  // ne — tam je tohle jediná cesta.
+  const zarazGesto = (e) => e.preventDefault();
+  for (const typ of ['gesturestart', 'gesturechange', 'gestureend']) {
+    window.addEventListener(typ, zarazGesto, { passive: false });
+  }
+  // Rychlé dvojí ťuknutí vedle tlačítka si prohlížeč jinak přebere jako
+  // „přibliž sem" — a to dítě, které mačká sek, udělá během chvilky.
+  window.addEventListener('dblclick', zarazGesto, { passive: false });
+
   for (const p of prvky) {
     p.addEventListener('pointerdown', prstDolu);
     p.addEventListener('pointermove', prstTahne);
     p.addEventListener('pointerup', prstNahoru);
     p.addEventListener('pointercancel', prstNahoru);
+    // Na samotných tlačítkách se zarazí i dotyk jako takový. Prst tu nemá co
+    // rolovat, zvětšovat ani vybírat text; o stisk se stará pointerdown výš.
+    p.addEventListener('touchstart', zarazGesto, { passive: false });
   }
 
   // Ovládání se ukáže, až se někdo displeje opravdu dotkne. Samotné
@@ -120,11 +135,16 @@ export function ovladani(mapy = MAPY) {
       window.removeEventListener('keyup', nahoru);
       window.removeEventListener('blur', ztrata);
       window.removeEventListener('pointerdown', poznejDotyk);
+      window.removeEventListener('dblclick', zarazGesto);
+      for (const typ of ['gesturestart', 'gesturechange', 'gestureend']) {
+        window.removeEventListener(typ, zarazGesto);
+      }
       for (const p of prvky) {
         p.removeEventListener('pointerdown', prstDolu);
         p.removeEventListener('pointermove', prstTahne);
         p.removeEventListener('pointerup', prstNahoru);
         p.removeEventListener('pointercancel', prstNahoru);
+        p.removeEventListener('touchstart', zarazGesto);
       }
     },
   };

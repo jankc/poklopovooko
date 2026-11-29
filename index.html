@@ -2,11 +2,20 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Přibližování je tu vypnuté schválně. Hra je na celou obrazovku a nedá se
+     v ní rolovat, takže jednou zvětšenou stránku už není jak vrátit zpátky —
+     a hra tím skončí. Android tenhle zákaz poslechne, iOS ne; ten se řeší
+     v src/input.js. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Poklopovo Oko</title>
 <style>
   :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d131c; }
+  /* `manipulation` nechá rolování (výběr postav se na malé obrazovce posouvá),
+     ale vypne přibližování dvojím ťuknutím. Bez tohohle stačí, aby dítě ťuklo
+     dvakrát rychle o kousek vedle tlačítka, a prohlížeč si to přebere jako
+     „přibliž sem". */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d131c;
+               touch-action: manipulation; }
   /* Na dotykovém displeji nesmí tažení po plátně rolovat stránkou ani
      přibližovat — prst po něm jezdí celou hru. */
   canvas { display: block; touch-action: none; }
@@ -45,6 +54,17 @@
   }
   @media (pointer: coarse) and (orientation: portrait) { #otoc { display: grid; } }
   #otoc small { font-weight: 400; font-size: 15px; color: #8fa6c4; }
+
+  /* Kdyby se stránku přes všechna opatření povedlo zvětšit (iOS umí
+     přibližovat i mimo stránku), musí hráč vědět, jak zpátky. Bez téhle
+     nápovědy je hra po zvětšení u konce — rolovat se v ní nedá. */
+  #zoom {
+    display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    text-align: center; padding: 10px 14px;
+    background: #c9342ae8; color: #fff;
+    font: 600 15px/1.35 system-ui, sans-serif;
+  }
+  #zoom.videt { display: block; }
   #nacitani {
     position: fixed; inset: 0; display: grid; place-items: center;
     font: 600 20px/1.4 system-ui, sans-serif; color: #8fa6c4;
@@ -235,6 +255,8 @@
     Otoč tablet na šířku
     <small>Hraje se po přímce doleva a doprava.<br>Na výšku by nepřátelé přicházeli odnikud.</small>
   </div>
+
+  <div id="zoom">Obrazovka je přiblížená — dej dva prsty na displej a roztáhni je od sebe.</div>
 
   <div id="konec" hidden>
     <div id="konec-text">Strom jsi neuhlídal…</div>
