@@ -268,6 +268,11 @@ function vlny(stav) {
   if (stav.vlna >= 0 && stav.vlna < VLNY.length - 1 && !stav.vlnaDobehla) {
     stav.vlnaDobehla = true;
     stav.dalsiVlnaV = stav.cas + N.prodlevaMeziVlnami;
+    // Parťák se mezi vlnami SCHVÁLNĚ neléčí. Zkusil jsem mu vracet srdce
+    // a přestal padat úplně: pravá strana pak byla celou hru čistá a hráč
+    // tam neměl co dělat. Takhle vydrží čtyři vlny bez škrábnutí a v páté
+    // se začne hroutit — strana se otevře přesně ve chvíli, kdy má být
+    // nejhůř. To není porucha, to je finále.
     rekni(stav, `Vlna ${stav.vlna + 1} odražená. Dýchej.`, 2.5);
     return;
   }

@@ -123,6 +123,18 @@ levé), takže se s parťákem nikdy nepotká a jeho oko zůstane starostí hrá
 NPC před okem zamrzat nemusí.
 
 Když hraje jeden, poslouchají ho obě sady kláves; při dvou hráčích má každý svou.
+
+**Jak je parťák vyvážený.** Měřeno přes celou hru s dokonalým hráčem na levé
+straně, takže všechno, co ze stromu ubude, jde za parťákem. Oba — Luke i
+Anabeth — pustí ke kmeni dva nepřátele a strom přijdou zprava asi o třetinu
+života. Čtyři vlny vydrží bez škrábnutí a v páté proleží skoro polovinu času.
+
+To poslední není porucha, ale finále: strana se otevře přesně ve chvíli, kdy
+má být nejhůř. Proto se parťák mezi vlnami **neléčí** — se srdci zpátky
+přestal padat úplně a pravá strana byla celou hru čistá. Stejně dopadla těžší
+sekera za dva životy: Anabeth pak každého drobného nepřítele složila jedním
+hodem. Obojí zkoušeno a zavrženo, ne odhadnuto.
+
 98 testů.
 **Děti to zatím nehrály.**
 
