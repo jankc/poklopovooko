@@ -506,7 +506,17 @@ function nepratele(stav, dt) {
     if (n.zivot <= 0) continue;
     const d = DRUHY[n.druh];
 
-    if (stav.cas < n.odhozDo) { n.x += n.odhozSmer * 3.2 * dt; continue; }
+    // Odhoz nepřehodí nepřítele přes kmen na druhou stranu arény. Dnes k tomu
+    // nedojde, protože všechno, co ke kmeni dojde, padne po dvou zásazích a
+    // druhý ho zabije dřív — ale rezerva je setina metru a visí na tom, že
+    // žádný nepřítel u kmene nemá víc než dva životy. Kdyby ho to přehodilo,
+    // parťák by ho přestal vidět (hlídá jen svou stranu) a ten by kousal dál.
+    if (stav.cas < n.odhozDo) {
+      const strana = Math.sign(n.x) || n.smer;
+      const nove = n.x + n.odhozSmer * 3.2 * dt;
+      n.x = strana > 0 ? Math.max(nove, N.polomerKmene) : Math.min(nove, -N.polomerKmene);
+      continue;
+    }
 
     if (d.strelec) {
       if (vzdalenost(n.x, 0) > d.zastavNa) {          // ještě přichází

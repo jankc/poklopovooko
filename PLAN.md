@@ -135,7 +135,7 @@ přestal padat úplně a pravá strana byla celou hru čistá. Stejně dopadla t
 sekera za dva životy: Anabeth pak každého drobného nepřítele složila jedním
 hodem. Obojí zkoušeno a zavrženo, ne odhadnuto.
 
-98 testů.
+99 testů.
 **Děti to zatím nehrály.**
 
 ### M6 — Dotyk

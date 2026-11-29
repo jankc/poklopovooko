@@ -1128,3 +1128,23 @@ test('sekera parťáka nepřeletí na druhou stranu stromu', () => {
   assert.ok(nejvicVlevo >= 0 || nejvicVlevo === Infinity,
     `sekera zůstala napravo od kmene (nejvíc vlevo ${nejvicVlevo})`);
 });
+
+// V prohlížeči není snímkování pevné, takže odhoz urazí při každém snímku jinak.
+// Nepřítele u kmene nesmí přehodit na druhou stranu ani při nejdelším kroku —
+// tam by ho parťák přestal vidět a kousal by dál.
+test('odhoz nepřehodí nepřítele u kmene přes kmen, ať je snímkování jakékoliv', () => {
+  for (const dt of [1 / 60, 1 / 30, 0.05]) {
+    for (const postava of ['luke', 'anabeth']) {
+      const s = sPartakem(postava);
+      const kostrc = pridej(s, 'kostrc', N.polomerKmene);
+      let nejvicVlevo = kostrc.x;
+      for (let i = 0, n = Math.round(10 / dt); i < n; i++) {
+        krok(s, dt, [nic]);
+        if (s.neprately.includes(kostrc)) nejvicVlevo = Math.min(nejvicVlevo, kostrc.x);
+      }
+      assert.ok(!s.neprately.includes(kostrc), `dt ${dt}, ${postava}: parťák ho dorazil`);
+      assert.ok(nejvicVlevo >= N.polomerKmene - 1e-9,
+        `dt ${dt}, ${postava}: zůstal na své straně (nejvíc vlevo ${nejvicVlevo})`);
+    }
+  }
+});
