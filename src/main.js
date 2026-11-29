@@ -402,7 +402,10 @@ function srovnejHud() {
   suk.classList.toggle('videt', !!text);
 
   const skonceno = stav.konec || stav.vyhra;
-  if (skonceno && skonceniV === null) skonceniV = stav.cas;
+  // Skutečný čas, ne herní: krok() se po konci hry hned vrací, takže stav.cas
+  // stojí. Prodleva níž se podle něj nikdy nedopočítala a mezerník na konci
+  // hry tím pádem nefungoval vůbec, i když to obrazovka slibovala.
+  if (skonceno && skonceniV === null) skonceniV = performance.now();
   // `bezi` je tu proto, že po návratu na výběr zůstává stav dohrané hry —
   // bez něj by se obrazovka konce hned vrátila zpátky pod výběr.
   konecPanel.hidden = !bezi || !skonceno;
@@ -411,8 +414,8 @@ function srovnejHud() {
 
 // Mezerník se při hře mačká pořád. Bez téhle pauzy by poslední stisk
 // přeskočil obrazovku konce dřív, než si ji hráč přečte.
-let skonceniV = null;
-const PAUZA_PO_KONCI = 1.2;
+let skonceniV = null;              // performance.now() v okamžiku konce
+const PAUZA_PO_KONCI = 1200;       // ms
 
 function uklidMeshe() {
   for (const mapa of [meshNepratel, meshDusi, meshStrel]) {
@@ -431,7 +434,7 @@ addEventListener('keydown', e => {
   // dřív, než si dítě stihne vybrat postavu.
   if (!bezi) return;
   if (!(stav.konec || stav.vyhra)) return;
-  if (skonceniV === null || stav.cas - skonceniV < PAUZA_PO_KONCI) return;
+  if (skonceniV === null || performance.now() - skonceniV < PAUZA_PO_KONCI) return;
   if (e.code === 'Space' || e.code === 'Enter') znovu();
 });
 

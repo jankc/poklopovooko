@@ -59,12 +59,16 @@ export const NASTAVENI = {
   // ta hlavní páka na obtížnost, až se hra zkusí na dětech.
   rychlostNpc: 2.4,
   npcProdlevaSeknuti: 1.1,
-  npcProdlevaSekery: 2.2,
+  // Sekera bere jeden život jako seknutí, zato lítá častěji. Zkoušel jsem místo
+  // toho těžší sekeru za dva životy: tím Anabeth začala každého drobného
+  // nepřítele skládat jedním hodem, pravá strana byla čistá a hráč tam neměl co
+  // dělat. Takhle na Kostrče potřebuje dva hody a občas jí někdo proklouzne.
+  npcProdlevaSekery: 1.3,
   npcPost: 1.2,               // kde stojí, když se nic neděje
   // Dál než sem nejde: za 3,4 začíná bažina a parťák, který se v ní utopí,
   // nedrží nic. Jelen se zastavuje na 3,4, takže na něj odsud ještě dosáhne.
   npcAzK: 3.3,
-  dohledNpc: 5.5,             // dál po svém cíli ani nevyrazí
+  dohledNpc: 5.5,             // dál po svém cíli ani nevyrazí ani nehodí
   rychlostSekery: 7.0,
 };
 
@@ -443,8 +447,12 @@ function npcVstup(stav, h) {
   if (h.srdce <= 0) return klid;
 
   // Jen svoje strana. Letec vysoko se ignoruje — sekne se po něm, až klesne.
+  //
+  // Mez je nula, ne poloměr kmene: nepřítel, který ke stromu došel, se zastaví
+  // právě na poloměru a kouše. Kdyby byl pod mezí, parťák by stál kousek od něj
+  // a díval se, jak mu strom ujídá před nosem.
   const cil = stav.neprately
-    .filter(n => n.zivot > 0 && n.x > N.polomerKmene &&
+    .filter(n => n.zivot > 0 && n.x > 0 &&
                  n.x - h.x < N.dohledNpc && dosazitelny(n, stav.cas))
     .sort((a, b) => a.x - b.x)[0];
 
@@ -555,9 +563,11 @@ function strely(stav, dt) {
     s.x += s.smer * (sekera ? N.rychlostSekery : N.rychlostStrely) * dt;
     if (Math.abs(s.x) > N.prichod + 1) return false;
 
-    // Sekera Anabeth letí po svojí straně. Kmen jí nestojí v cestě, protože
-    // parťák hází jen po tom, co je před ním — od stromu pryč.
+    // Sekera Anabeth letí po svojí straně. Kmen jí nestojí v cestě, ale za něj
+    // nesmí: na levé straně je hráč a přichází tam Poklop, a parťák, který by
+    // bosse odnikud ostřeloval, by hráči sebral jeho souboj.
     if (sekera) {
+      if (s.x < 0) return false;
       const cil = stav.neprately.find(n => n.zivot > 0 && vzdalenost(n.x, s.x) < 0.6 &&
         Math.abs(stredNepritele(n, stav.cas) - s.vyska) < 1.0);
       if (!cil) return true;

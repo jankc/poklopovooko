@@ -130,7 +130,16 @@ export function svitciStrela() {
  * Kreslí se proto linerem jako ostatní kresby, ne září jako jelenova střela:
  * je to věc, ne kouzlo.
  */
+// Textura se kreslí jednou za hru, ne při každém hodu: skupina() uklízí jen
+// materiál, takže by plátna přibývala celou partii.
+let texSekery = null;
+
 export function leticiSekera() {
+  if (texSekery) {
+    return new THREE.Mesh(
+      new THREE.PlaneGeometry(0.85, 0.85),
+      new THREE.MeshBasicMaterial({ map: texSekery, transparent: true, depthWrite: false }));
+  }
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
@@ -148,13 +157,13 @@ export function leticiSekera() {
   g.lineWidth = 9; g.strokeStyle = '#141414';
   g.fill(); g.stroke();
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  texSekery = new THREE.CanvasTexture(c);
+  texSekery.colorSpace = THREE.SRGBColorSpace;
   // Skoro polovina výšky hrdiny. Menší sekera se na tmavém pozadí ztratí
   // a parťák pak vypadá, že nic nedělá — což je přesně to, co má být vidět.
   return new THREE.Mesh(
     new THREE.PlaneGeometry(0.85, 0.85),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ map: texSekery, transparent: true, depthWrite: false }));
 }
 
 /** Záře na zemi kolem stromu. Jak strom slábne, mýtina tmavne. */

@@ -1097,3 +1097,34 @@ test('NPC nesebere jablko, ani když stojí u kmene s jedním srdcem', () => {
   assert.equal(npc.srdce, 1);
   assert.ok(s.jablka.every(j => j.zraleOd === 0));
 });
+
+// Nepřítel, který ke stromu došel, stojí právě na poloměru kmene a kouše.
+// Parťák ho musí vidět jako cíl — jinak stojí kousek od něj a dívá se.
+test('parťák se pustí i do nepřítele, který už stojí u kmene a kouše', () => {
+  for (const postava of ['luke', 'anabeth']) {
+    const s = sPartakem(postava);
+    const kostrc = pridej(s, 'kostrc', N.polomerKmene);   // došel, kouše
+    const strom0 = s.zivotStromu;
+    kroky(s, 6);
+    assert.ok(kostrc.zivot < DRUHY.kostrc.zivot || !s.neprately.includes(kostrc),
+      `${postava} jako parťák nepřítele u kmene zasáhl`);
+    assert.ok(s.zivotStromu > strom0 - 6, `${postava}: strom neujídá donekonečna`);
+  }
+});
+
+test('sekera parťáka nepřeletí na druhou stranu stromu', () => {
+  const s = sPartakem('anabeth');
+  const npc = s.hraci[1];
+  npc.x = 0.4;
+  // Cíl těsně napravo od kmene: parťák se otočí doleva a hodí směrem ke stromu.
+  pridej(s, 'kostrc', 0.05, stoji);
+  let nejvicVlevo = Infinity;
+  for (let i = 0; i < Math.round(8 / DT); i++) {
+    krok(s, DT, [nic]);
+    for (const x of s.strely.filter(t => t.komu === 'nepritel')) {
+      nejvicVlevo = Math.min(nejvicVlevo, x.x);
+    }
+  }
+  assert.ok(nejvicVlevo >= 0 || nejvicVlevo === Infinity,
+    `sekera zůstala napravo od kmene (nejvíc vlevo ${nejvicVlevo})`);
+});

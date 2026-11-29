@@ -131,3 +131,14 @@ U téhle hry je to horší než obyčejná otrava: **obtížnost se ladí podle 
 se hraje**, takže hrát starou verzi znamená dostat zpětnou vazbu na něco jiného,
 než co je v kódu. Proto `tools/server.py` — osm řádků, které přidají
 `Cache-Control: no-store`.
+
+## Herní čas po konci hry stojí
+
+`krok()` se při `konec` nebo `vyhra` hned vrací, takže `stav.cas` zamrzne.
+Prodleva, která po konci hry na chvíli ignoruje mezerník (ať poslední stisk
+z boje nepřeskočí koncovou obrazovku), se podle něj počítala — a nikdy
+nedopočítala. Mezerník na konci hry tedy nefungoval vůbec, přestože to
+obrazovka slibovala. Odhalilo se to až tím, že jsem zmáčkl skutečnou klávesu
+místo volání funkce.
+
+Prodlevy, které mají běžet i mimo hru, měří `performance.now()`, ne `stav.cas`.

@@ -20,6 +20,11 @@ export function ovladani(mapy = MAPY) {
     [...m.vlevo, ...m.vpravo, ...JEDNORAZ.flatMap(k => m[k] ?? [])]));
 
   const dolu = (e) => {
+    // Když je zaostřené tlačítko (výběr postav, konec hry), patří mezerník
+    // a Enter jemu. Bez téhle výjimky je `preventDefault` níž sebere a postava
+    // se nedá vybrat klávesnicí — což dítě, které nesáhne po myši, zasekne.
+    if (e.target instanceof Element &&
+        e.target.closest('button, a, input, select, textarea')) return;
     if (!mapovane.has(e.code)) return;
     e.preventDefault();                           // i u repeat, ať mezerník dál nerolí
     if (e.repeat) return;

@@ -123,7 +123,7 @@ levé), takže se s parťákem nikdy nepotká a jeho oko zůstane starostí hrá
 NPC před okem zamrzat nemusí.
 
 Když hraje jeden, poslouchají ho obě sady kláves; při dvou hráčích má každý svou.
-96 testů.
+98 testů.
 **Děti to zatím nehrály.**
 
 ### M6 — Dotyk
