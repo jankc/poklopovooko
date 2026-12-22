@@ -1,0 +1,9 @@
+{
+  "name": "hora-poklop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "python3 tools/server.py",
+    "test": "node --test"
+  }
+}
