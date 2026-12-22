@@ -1,10 +1,10 @@
-// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|zada|paze|hlava (server musí běžet)
+// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok (server musí běžet)
 // Hraje skutečnými klávesami, ukládá snímky do .kontrola/ a hlásí chyby konzole.
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const OUT = new URL('../.kontrola', import.meta.url).pathname;
-const SCENY = ['nohy', 'zada', 'paze', 'hlava'];
+const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok'];
 const SCENA = process.argv[2]; // každá scéna má vlastní Chrome, takže můžou běžet zároveň
 if (!SCENY.includes(SCENA)) throw new Error('scéna: ' + SCENY.join(' | '));
 const PORT = 9224 + SCENY.indexOf(SCENA);
@@ -12,7 +12,8 @@ const cekej = ms => new Promise(r => setTimeout(r, ms));
 await mkdir(OUT, { recursive: true });
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${OUT}/profil-${SCENA}`,
-  '--no-first-run', '--window-size=1440,900', '--hide-scrollbars', '--mute-audio', 'about:blank',
+  '--no-first-run', ...(process.env.BEZ_STROPU ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []), // BEZ_STROPU=1 změří rezervu nad 60 fps
+  '--window-size=1440,900', '--hide-scrollbars', '--mute-audio', 'about:blank',
 ], { stdio: 'ignore' });
 try {
   let cil;
@@ -41,55 +42,118 @@ try {
   for (const d of ['Page', 'Runtime', 'Log']) await cdp(d + '.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.navigate', { url: 'http://127.0.0.1:8124/' });
-  await cekej(2500);
+  for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); // tělo se modeluje při načtení
+  console.log('načteno za', await js('Math.round(performance.now())'), 'ms'); await cekej(500);
   await js(`document.getElementById('start').click()`);
   await cekej(800);
-  if (SCENA === 'nohy') {
-    await foto('1-uvod'); await cekej(4300); await foto('2-start');
-    await klavesa('keyDown', 'KeyW');
-    for (let i = 0; i < 300 && await js(`ladeni.hra.h.na?.cast.name`) !== 'kolenoP'; i++) await cekej(16);
-    await klavesa('keyUp', 'KeyW');
-    await foto('3-koleno'); console.log('koleno:', await stav());
-  }
-  if (SCENA === 'zada') {
-    await js('ladeni.pohled.preskoc(); ladeni.hra.naMech(1)'); await cekej(1500); await foto('4-opasek');
-    await js('ladeni.hra.naMech(2)'); await cekej(1200); await foto('5-zada');
-    await klavesa('keyDown', 'KeyD'); await cekej(420); await klavesa('keyDown', 'Space'); await cekej(300);
-    await klavesa('keyUp', 'Space'); await cekej(450); await klavesa('keyUp', 'KeyD');
-    for (let i = 0; i < 300 && await js(`ladeni.hra.ruka.stav`) !== 'miri'; i++) await cekej(16);
-    await cekej(450); await foto('6-ruka-sleduje');
-    for (let i = 0; i < 200 && await js(`ladeni.hra.ruka.cas`) < 1.2; i++) await cekej(16);
-    await foto('6a-ruka-zamek');
-    for (let i = 0; i < 200 && await js(`ladeni.hra.ruka.stav`) !== 'lezi'; i++) await cekej(16);
-    await foto('6b-placnuti');
-    console.log('ruka:', await stav());
-  }
-  if (SCENA === 'paze') {
-    await js('ladeni.pohled.preskoc(); ladeni.hra.naMech(3)'); await cekej(1200); await foto('7-rameno');
-    const postav = (x, z) => js(`ladeni.hra.h.poz.set(${x}, 1.6, ${z}).applyMatrix4(ladeni.hra.obr.cast.pazeP.matrixWorld)`);
-    const oko = async stav => { for (let i = 0; i < 500 && await js(`ladeni.hra.oko.stav`) !== stav; i++) await cekej(16); };
-    for (const [n, x, z] of [['a', -5.2, -1.45], ['b', -9.7, 1.45]]) {
-      await postav(x, z);
-      await oko('klid'); await oko('varovani'); await cekej(600); await foto(`8${n}-varovani-skryty`);
-      await oko('diva'); await cekej(500); await foto(`8${n}-diva-skryty`); console.log('skrytý:', await js('!ladeni.hra.oko.vidi'), await stav());
-      await oko('klid'); await postav(x, -z);
-      await oko('varovani'); await cekej(600); await foto(`8${n}-varovani-videny`);
-      await oko('diva'); await cekej(120); await foto(`8${n}-diva-videny`); console.log('viděný:', await js('ladeni.hra.oko.vidi'), await stav());
-      await cekej(1200); await foto(`8${n}-duch`); await cekej(1600);
-    }
-  }
-  if (SCENA === 'hlava') {
-    await js('ladeni.pohled.preskoc(); ladeni.hra.naMech(4)'); await cekej(7000); await foto('9-dlan');
-    await klavesa('keyDown', 'KeyW'); await cekej(330);
-    await klavesa('keyDown', 'Space'); await cekej(1300); await foto('10-let');
-    for (let i = 0; i < 200 && await js('ladeni.hra.mech') < 5; i++) await cekej(16);
-    await klavesa('keyUp', 'Space'); await klavesa('keyUp', 'KeyW');
-    await cekej(300); await foto('11-temeno'); console.log('temeno:', await stav());
-    await drz('KeyJ', 80); await cekej(100);
-    await js('ladeni.hra.runy.forEach((r, i) => { r.zije = i === 0; }); ladeni.hra.h.poz.copy(ladeni.hra.runy[0].poz).applyMatrix4(ladeni.hra.obr.cast.hlava.matrixWorld)');
-    await cekej(300); await drz('KeyJ', 80); await cekej(5600); await foto('12-konec');
-    console.log('konec:', await js('ladeni.hra.konec'), await stav());
-  }
+  // Postaví hrdinu na místo na stěně: část obra, strana (0 zády, 1 bok, 2 čelem) a [u, v, z].
+  const postav = (cast, strana, u, v, z) => js(`(async () => { const { naStene } = await import('/src/obr.js'), { hra: { h, obr } } = ladeni;
+    h.poz.copy(naStene(${strana} * Math.PI / 2, ${u}, ${v} + 0.1, ${z})).applyMatrix4(obr.cast.${cast}.matrixWorld);
+    h.stav = 'vzduch'; h.na = h.liana = null; h.rych.set(0, 0, 0); h.unos.set(0, 0, 0); h.opora = h.poz.y; })()`);
+  const mech = async (m, ms = 1500) => { await js(`ladeni.pohled.preskoc(); ladeni.hra.naMech(${m}); ladeni.pohled.znovu()`); await cekej(ms); await js('ladeni.pohled.preskoc()'); };
+  const dokud = async (vyraz, max = 9000) => { for (let i = 0; i < max / 16 && !await js(vyraz); i++) await cekej(16); };
+  const FOTKY = {
+    async portret() {
+      const z = async (jmeno, odkud, kam) => { await js(`ladeni.pohled.foto(${JSON.stringify([odkud, kam])})`); await cekej(350); await foto(jmeno); };
+      await cekej(500); await js('ladeni.pohled.preskoc()'); await cekej(900);
+      await z('30-portret', [60, 105, 215], [0, 74, 0]); await z('31-tvar', [16, 122, 62], [0, 126, 0]);
+      await z('32-zada', [-70, 95, -190], [0, 72, 0]); await z('33-strom', [-20, 60, -60], [-125, 90, 400]);
+      await js('ladeni.pohled.foto([[1.6, 1.7, -3.6], [0, 1.1, 0], true])'); await cekej(300); await foto('34-hrdinka');
+      await js('ladeni.pohled.foto([[1.2, 1.6, 3.2], [0, 1.1, 0], true])'); await cekej(300); await foto('35-hrdinka-zepredu');
+    },
+    prulezBok: () => FOTKY.prulez(true),
+    async prulez(zboku = false) { // prostup římsou zpomaleně: pod ní, v průlezu, vytažení, nahoře
+      await js(`(({ hra }) => { const k = hra.krok; hra.krok = (dt, v) => k(dt * (${zboku} && hra.h.stav === 'vyhoup' ? 0.3 : 1), v); })(ladeni)`);
+      // Jak dlouho hlavu při lezení zakrývá kameře některá římsa (u výstupu odspodu, plnou rychlostí).
+      await js(`(({ hra: { h, obr }, pohled }) => { const s = pohled.snimek, V = h.poz.constructor; globalThis.mereni = { skryta: 0, celkem: 0, cim: {} };
+        pohled.snimek = dt => { s.call(pohled, dt); if (h.stav !== 'leze' && h.stav !== 'vyhoup') return; mereni.celkem += dt;
+          const zakryva = obr.plochy.find(p => { if (p.typ === 'liana' || p.volna || p.pryc) return false;
+            const a = pohled.kamera.position.clone().applyMatrix4(p.inv), b = h.poz.clone().addScaledVector(h.nahoru, 1.4).applyMatrix4(p.inv).sub(a); let t0 = 0, t1 = 1;
+            for (const o of ['x', 'y', 'z']) { const u = (-p.pul[o] - a[o]) / b[o], w = (p.pul[o] - a[o]) / b[o]; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); }
+            return t0 < t1; });
+          if (zakryva) { mereni.skryta += dt; const k = zakryva.cast.name + '/' + zakryva.typ + (h.stav === 'leze' ? '' : ' průlez'); mereni.cim[k] = (mereni.cim[k] ?? 0) + dt; } }; })(ladeni)`);
+      const mista = [[0, 'holenP', 0, 3.4, -15, 'lytko'], [0, 'holenP', 0, -3.6, -8, 'koleno'], [2, 'stehnoL', 0, 0, -4, 'opasek'], [3, 'trup', 0, -17, 10, 'bok'], [4, 'trup', 2, -15.5, 28.6, 'zada'], [5, 'trup', 0, -0.6, 49, 'lopatka']];
+      for (const [m, cast, strana, u, v, jmeno] of mista) if (!process.env.MISTO || process.env.MISTO.includes(jmeno)) { // MISTO=lytko,bok vybere jen některá
+        await mech(m, 300);
+        await js(`(({ hra: { h, obr } }) => { const l = obr.plochy.find(p => p.typ === 'liana' && p.cil && p.cast.name === '${cast}' && p.cil.deska && Math.abs(p.mistni.elements[12] - (${strana === 0 ? 1 : -1}) * ${u}) < 0.6) ;
+          h.stav = 'leze'; h.liana = l; h.na = null; h.lok.set(0, ${zboku} ? l.pul.y - 2 : Math.max(-l.pul.y, l.pul.y - 9), -(l.pul.z + 0.4)); mereni.skryta = mereni.celkem = 0; mereni.cim = {}; h.opora = 1e3; h.srazen = 0; l.cas = 0; ladeni.pohled.foto(${zboku ? "[[7, 1.5, " + (strana === 2 ? 5 : -5) + "], [0, 1, 0], true]" : 'null'}); })(ladeni)`);
+        const n = `40-${jmeno}-${zboku ? 'bok' : 'hra'}-`;
+        await klavesa('keyDown', 'KeyW');
+        if (zboku) await cekej(200);
+        if (!zboku) { await dokud(`ladeni.hra.h.liana && ladeni.hra.h.lok.y > ladeni.hra.h.liana.pul.y - 4`, 3000); await foto(n + '0'); }
+        await foto(n + '1');
+        await dokud(`ladeni.hra.h.stav === 'vyhoup' && ladeni.hra.h.cas > (ladeni.hra.h.doba - 0.42) * 0.6`, 4000); await foto(n + '2');
+        await dokud(`ladeni.hra.h.vytah > 0.35 || ladeni.hra.h.stav === 'zem'`, 4000); await foto(n + '3');
+        await dokud(`ladeni.hra.h.stav === 'zem'`, 4000); await klavesa('keyUp', 'KeyW'); await cekej(250); await foto(n + '4');
+        console.log(n, await stav(), await js('`hlava skrytá ${mereni.skryta.toFixed(2)} z ${mereni.celkem.toFixed(2)} s ${JSON.stringify(mereni.cim)}`'));
+      }
+    },
+    async nohy() {
+      // Držená klávesa ani mezerník rozhled nepřeruší, Escape ano.
+      await foto('01-uvod'); await klavesa('keyDown', 'KeyW'); await drz('Space', 80); await cekej(4000); await klavesa('keyUp', 'KeyW');
+      console.log('rozhled po klávesách trvá:', await js('ladeni.pohled.rozhlizi')); await foto('01-uvod-5s');
+      await drz('Escape', 50); await cekej(1500); console.log('po Escape trvá:', await js('ladeni.pohled.rozhlizi')); await foto('02-start');
+      await klavesa('keyDown', 'KeyW'); await dokud(`ladeni.hra.h.stav === 'leze'`); await cekej(400); await klavesa('keyUp', 'KeyW');
+      // Seskok z liány: kamera se musí vrátit nahoru. Pak rozhled uprostřed hry s drženou klávesou.
+      console.log('po lezení', await stav());
+      const vyska = () => js('(ladeni.pohled.kamera.position.y - ladeni.hra.h.poz.y).toFixed(1)');
+      await mech(3); console.log('kamera nad hrdinkou na zemi', await vyska());
+      await js(`(({ hra: { h, obr } }) => { const l = obr.plochy.find(p => p.typ === 'liana' && p.cast.name === 'trup' && p.cil); h.stav = 'leze'; h.liana = l; h.na = null; h.lok.set(0, 0, -(l.pul.z + 0.4)); h.srazen = 0; })(ladeni)`);
+      await cekej(1200); console.log('na liáně', await vyska(), await stav()); await klavesa('keyDown', 'KeyD'); await cekej(60); await drz('Space', 60); await klavesa('keyUp', 'KeyD'); await dokud(`ladeni.hra.h.stav === 'zem'`); await cekej(1500); console.log('po seskoku', await vyska(), await stav());
+      await klavesa('keyDown', 'KeyW'); await js(`ladeni.hra.naMech(1); ladeni.pohled.znovu(); ladeni.pohled.rozhled(8)`); const od = Date.now();
+      await cekej(4000); await foto('03-rozhled'); await dokud('!ladeni.pohled.rozhlizi'); await klavesa('keyUp', 'KeyW'); console.log('rozhled uprostřed hry trval', ((Date.now() - od) / 1000).toFixed(1), 's');
+      await mech(1); await foto('03-koleno');
+      await postav('kolenoL', 0, 0, 0, -9); await cekej(300); await klavesa('keyDown', 'KeyW'); await cekej(2300); await foto('04-stehno-kameni'); await klavesa('keyUp', 'KeyW');
+    },
+    async pas() {
+      await mech(2); await postav('trup', 0, -3, 2, -11); await cekej(1600); await foto('05-opasek');
+      await mech(3); await postav('trup', 1, 4.8, 14, -24); await cekej(2200); await foto('06-zebra');
+      await postav('trup', 2, 13, 20.4, -11); await cekej(2500); await foto('07-lana');
+      await mech(4, 300); await postav('trup', 2, -13, 32.4, -11); await cekej(2600); await foto('08-knofliky');
+    },
+    async zada() {
+      await mech(5); await postav('trup', 1, 10.5, 32.4, -24); await cekej(2000); await foto('09-most');
+      await postav('trup', 0, -4, 33, -12);
+      await dokud(`ladeni.hra.ruka.stav === 'miri' && ladeni.hra.ruka.cas > 1.3`); await foto('10-pest-zada');
+      await mech(6); await foto('11-pater');
+      await postav('trup', 0, 14, 62.5, -9.6); await cekej(2300); await foto('12-brectan');
+    },
+    async paze() {
+      await mech(7); await foto('13-rameno');
+      await postav('pazeP', 0, -14.6, 3.7, -2.6); await dokud(`ladeni.hra.oko.stav === 'diva'`); await cekej(500);
+      await foto('14-oko-skryty'); console.log('skrytý:', await js('!ladeni.hra.oko.vidi'));
+      await postav('pazeP', 0, -14.6, 3.7, 3); await js(`Object.assign(ladeni.hra.oko, { stav: 'varovani', cas: 0, zasah: 0 })`); await dokud(`ladeni.hra.oko.stav === 'diva'`); await cekej(120);
+      await foto('15-oko-videny'); console.log('pády po oku:', await js('ladeni.hra.pady')); console.log('viděný:', await js('ladeni.hra.oko.vidi'));
+      await mech(8, 1500); console.log('pády před letem:', await js('ladeni.hra.pady')); await dokud('ladeni.hra.obr.zdvih === 1', 15000); await cekej(400); await foto('16-dlan');
+      await klavesa('keyDown', 'KeyW'); await cekej(700); await klavesa('keyDown', 'Space'); await cekej(2500); await foto('17-let');
+      await dokud('ladeni.hra.mech >= 9'); await klavesa('keyUp', 'Space'); await klavesa('keyUp', 'KeyW'); console.log('přistál:', await stav());
+    },
+    async tvar() {
+      await mech(9, 3000); await foto('18-tlama');
+      await postav('hlava', 2, -3.2, 4, -17); await dokud(`ladeni.hra.oko.stav === 'diva'`); await cekej(400); await foto('19-zuby-skryty'); console.log('skrytý:', await js('!ladeni.hra.oko.vidi'));
+      await postav('hlava', 2, -10, 4, -17); await cekej(300); await js(`Object.assign(ladeni.hra.oko, { stav: 'klid', cas: -9 })`); await dokud('ladeni.hra.obr.cas % 6 < 0.4'); await js(`Object.assign(ladeni.hra.oko, { stav: 'klid', cas: 0 })`); await klavesa('keyDown', 'KeyD'); await klavesa('keyDown', 'Space'); await cekej(500); await klavesa('keyUp', 'KeyD'); await cekej(900); await foto('20-vydech'); await klavesa('keyUp', 'Space'); console.log('výdech:', await stav());
+      // Co hráč vidí na posledním zubu: bez výdechu, s výdechem a ve svitu oka.
+      const rada = () => js(`document.getElementById('rada').textContent`);
+      await mech(9, 600); await foto('20a-mech'); console.log(await rada());
+      await postav('hlava', 2, -10, 4, -15.6); await dokud('ladeni.hra.obr.cas % 6 > 4.4'); await foto('20b-ceka'); console.log(await rada());
+      await dokud('ladeni.hra.obr.cas % 6 > 0.9 && ladeni.hra.obr.cas % 6 < 2'); await foto('20c-vydech'); console.log(await rada());
+      // Tři stavy oka ze stejného místa: spí, otevírá se, vidí.
+      await postav('hlava', 2, -4, 4, -17); await cekej(400);
+      for (const [stav, ms] of [['klid', 700], ['varovani', 600], ['diva', 500]]) { await dokud(`ladeni.hra.oko.stav === '${stav}' && ladeni.hra.oko.cas < 0.2`); await cekej(ms); await foto('20d-' + stav); console.log(stav, await rada()); }
+      await mech(10); await foto('21-oboci');
+    },
+    async hlava() {
+      await mech(10, 300); await postav('hlava', 1, -11, 25, -19); await cekej(2500); await foto('22-nausnice');
+      await postav('hlava', 0, -16, 25, -16); await cekej(2500); await foto('23-vlasy');
+      await mech(11); await foto('24-temeno');
+      await js('ladeni.hra.runy[2].zije = false'); await dokud(`ladeni.hra.ruka.stav === 'miri' && ladeni.hra.ruka.cas > 1.3`); await foto('25-pest-temeno');
+      await js('ladeni.hra.runy.forEach((r, i) => { r.zije = i === 0; }); ladeni.hra.h.poz.copy(ladeni.hra.runy[0].poz).applyMatrix4(ladeni.hra.obr.cast.hlava.matrixWorld)');
+      await cekej(200); await drz('KeyF', 80); await cekej(6500); await foto('26-konec'); console.log('konec:', await js('ladeni.hra.konec'), await stav());
+    },
+  };
+  await FOTKY[SCENA]();
+  if (process.argv[3]) console.log(await js(process.argv[3]));
   console.log('fps:', await js(`new Promise(r=>{let n=0,t=performance.now();const f=()=>{n++;performance.now()-t<2000?requestAnimationFrame(f):r(n/2)};f()})`));
+  console.log('kreslení:', await js(`(async()=>{const i=ladeni.pohled.kresli.info;i.autoReset=false;const t0=ladeni.pohled.snimek;let ms=0,n=0;ladeni.pohled.snimek=d=>{const a=performance.now();t0.call(ladeni.pohled,d);ms+=performance.now()-a;n++};i.reset();await new Promise(r=>setTimeout(r,1000));ladeni.pohled.snimek=t0;i.autoReset=true;return (i.render.triangles/n/1e6).toFixed(2)+' M trojúhelníků, '+Math.round(i.render.calls/n)+' volání, '+(ms/n).toFixed(1)+' ms JS'})()`));
   console.log('chyby:', chyby.length ? chyby : 'žádné');
 } finally { chrome.kill(); }

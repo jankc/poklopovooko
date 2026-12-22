@@ -1,22 +1,35 @@
-// Šedý obraz zkoušky: kvádry místo modelů, ale už se světlem, mlhou a kamerou.
+// Obraz: světla, kamera a všechno, co se hýbe. Vzhled obra je v kulisy.js, krajina v krajina.js, postavy v postavy.js.
 import * as THREE from '../vendor/three.module.js';
-import { RYCHLOST } from './obr.js';
-import { LADENI, OKO } from './hra.js';
+import { EffectComposer } from '../vendor/dodatky/postprocessing/EffectComposer.js';
+import { RenderPass } from '../vendor/dodatky/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../vendor/dodatky/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../vendor/dodatky/postprocessing/OutputPass.js';
+import { RYCHLOST, OKO, STIN_ZUBU, MECH } from './obr.js';
+import { LADENI } from './hra.js';
+import { oblekni } from './kulisy.js';
+import { postavKrajinu, MLHA, kStromu } from './krajina.js';
+import { hrdinka, duch as novyDuch, kostrc, oko as noveOko } from './postavy.js';
+import { sit, sum } from './telo.js';
 
-const BARVY = { telo: 0x8b94a3, roh: 0xb0524c, rimsa: 0xaab2bf, prekazka: 0xc4a35a, mech: 0x6fbf5b, liana: 0x3f8f5a, houpacka: 0x9a7f5a, drobiva: 0xd9b95c, ukryt: 0x7c6a4c };
-const DLAZDICE = 400; // krajina se po téhle délce opakuje
+const SVETLO = { nebe: 1.15, mesic: 2.7, zapad: 0.85, tma: 0.38 }; // tma = kolik zbude, když svítí oko
 
 export function vytvorPohled(platno, hra) {
-  const kresli = new THREE.WebGLRenderer({ canvas: platno, antialias: true });
-  kresli.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const kresli = new THREE.WebGLRenderer({ canvas: platno, powerPreference: 'high-performance' });
+  kresli.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   kresli.shadowMap.enabled = true;
+  kresli.toneMapping = THREE.ACESFilmicToneMapping;
+  kresli.toneMappingExposure = 1.15;
   const scena = new THREE.Scene();
-  const obloha = new THREE.Color(0x52637f);
-  scena.background = obloha;
-  scena.fog = new THREE.Fog(obloha, 40, 380);
-  const kamera = new THREE.PerspectiveCamera(55, 1, 0.1, 700);
+  scena.fog = new THREE.Fog(MLHA, 45, 560);
+  const kamera = new THREE.PerspectiveCamera(55, 1, 0.3, 1600);
+  // Vlastní cíl s vyhlazením: `antialias` u rendereru na skládání obrazu nepůsobí.
+  let ostrost = Math.min(devicePixelRatio, 1.5), pomalu = 0; // když to počítač nestíhá, ubere se rozlišení i srst
+  const skladba = new EffectComposer(kresli, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  skladba.addPass(new RenderPass(scena, kamera));
+  skladba.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.6, 0.92));
+  skladba.addPass(new OutputPass());
 
-  const latka = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+  const latka = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
   const telo = (geo, mat, rodic, x = 0, y = 0, z = 0) => {
     const t = new THREE.Mesh(geo, mat);
     t.position.set(x, y, z);
@@ -25,53 +38,100 @@ export function vytvorPohled(platno, hra) {
     return t;
   };
 
-  // Světlo jde zezadu od kamery, protože hrdina leze po obrových zádech.
-  const nebe = new THREE.HemisphereLight(0xb9cdf0, 0x3a4048, 1.5);
+  // Měsíc svítí zezadu od kamery, protože hrdina leze po obrových zádech. Od stromu života jde teplé světlo.
+  const nebe = new THREE.HemisphereLight(0x8fa4ff, 0x4a3a4a, SVETLO.nebe);
   scena.add(nebe);
-  const slunce = new THREE.DirectionalLight(0xfff0d8, 2.4);
+  const slunce = new THREE.DirectionalLight(0xdfe6ff, SVETLO.mesic);
   slunce.castShadow = true;
   slunce.shadow.mapSize.set(2048, 2048);
-  Object.assign(slunce.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 150 });
+  Object.assign(slunce.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 260 });
   slunce.shadow.bias = -0.0006;
-  slunce.shadow.normalBias = 0.05;
+  slunce.shadow.normalBias = 0.08;
   scena.add(slunce, slunce.target);
+  const zapad = new THREE.DirectionalLight(0xffb48c, SVETLO.zapad);
+  zapad.position.copy(kStromu).setY(0.25);
+  scena.add(zapad);
+  const krajina = postavKrajinu(scena);
 
-  // --- obr ---
+// --- obr ---
   const { obr, h } = hra;
   scena.add(obr.koren);
-  const materialy = Object.fromEntries(Object.entries(BARVY).map(([k, c]) => [k, latka(c)]));
-  for (const p of obr.plochy) {
-    const t = telo(new THREE.BoxGeometry(p.pul.x * 2, p.pul.y * 2, p.pul.z * 2), materialy[p.typ], p.cast, ...p.stred);
-    if (p.typ === 'drobiva') p.obraz = t;
-    if (p.typ === 'prekazka') t.castShadow = false; // její stín před okem nechrání, tak ať neláká
-  }
-  for (const x of [-1.1, 1.1]) telo(new THREE.CylinderGeometry(0.07, 0.07, 5.8, 6), materialy.liana, obr.cast.houpacka, x, -2.9);
+  const { latky, slama, ohni } = oblekni(obr), listi = latka(0x6fc455);
+  // Kvádry z pravidel zůstávají neviditelné: hledá se na nich místo pro stín pod hrdinou. S ?kvadry jsou vidět.
+  const ladiMat = new THREE.MeshBasicMaterial({ color: 0xff40ff, wireframe: true }), ukazat = new URLSearchParams(location.search).has('kvadry');
+  const kvadry = obr.plochy.map(p => {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(p.pul.x * 2, p.pul.y * 2, p.pul.z * 2), ladiMat);
+    p.mistni.decompose(t.position, t.quaternion, t.scale);
+    t.visible = ukazat;
+    t.userData.p = p;
+    p.cast.add(t);
+    return t;
+  });
 
   // Kam dopadne pěst. Žlutá hrdinu ještě sleduje, červená už stojí a platí přesně.
-  const terc = telo(new THREE.PlaneGeometry(1, obr.zada.pul.z * 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), obr.cast.trup);
-  terc.rotation.x = -Math.PI / 2;
+  const terc = telo(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), scena);
   terc.castShadow = terc.receiveShadow = false;
 
   // --- kostrči, runy a úlomky ---
-  const kost = latka(0xe9e6da), dira = latka(0x1c2027);
+  const kost = latka(0xe9e0c8);
+  const latkaKosti = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
   const kostrci = hra.kostrci.map(k => {
-    const g = new THREE.Group();
-    const kus = (w, v, d, x, y, z = 0, mat = kost) => telo(new THREE.BoxGeometry(w, v, d), mat, g, x, y, z);
-    telo(new THREE.SphereGeometry(0.34, 16, 12), kost, g, 0, 1.45);
-    for (const x of [-0.13, 0.13]) telo(new THREE.SphereGeometry(0.09, 8, 6), dira, g, x, 1.48, 0.28);
-    kus(0.26, 0.16, 0.22, 0, 1.12, 0.08);
-    kus(0.1, 0.6, 0.1, 0, 0.8);
-    for (const y of [0.72, 0.86, 1]) kus(0.5, 0.06, 0.24, 0, y);
-    kus(0.36, 0.14, 0.2, 0, 0.5);
-    const nohy = [-0.13, 0.13].map(x => kus(0.09, 0.48, 0.09, x, 0.24));
-    const ruce = [-0.42, 0.42].map(x => kus(0.34, 0.08, 0.08, x, 0.98));
-    k.p.cast.add(g);
+    const { g, nohy, ruce } = kostrc(latkaKosti);
+    const rimsa = new THREE.Group(); // souřadnice římsy, po které chodí
+    k.p.mistni.decompose(rimsa.position, rimsa.quaternion, rimsa.scale);
+    k.p.cast.add(rimsa.add(g));
     return { k, g, nohy, ruce };
   });
-  const fialova = latka(0x9a6cff, { emissive: 0x6a35ff, emissiveIntensity: 0.9 });
-  const runy = hra.runy.map(r => ({ r, t: telo(new THREE.TorusKnotGeometry(0.45, 0.13, 64, 8, 2, 3), fialova, obr.cast.hlava, r.poz.x, r.poz.y + 1.2, r.poz.z) }));
+  const fialova = latka(0x9a6cff, { emissive: 0x7a3dff, emissiveIntensity: 1.7, roughness: 0.2, flatShading: true });
+  const runy = hra.runy.map(r => {
+    const t = telo(new THREE.OctahedronGeometry(0.62, 0).scale(0.75, 1.5, 0.75), fialova, obr.cast.hlava, r.poz.x, r.poz.y + 1.2, r.poz.z);
+    for (const [q, u] of [[1, 0.5], [0.8, -0.7]]) telo(new THREE.TorusGeometry(q, 0.045, 6, 40).rotateX(Math.PI / 2 + u), fialova, t).castShadow = false;
+    return { r, t };
+  });
+  const sut = latka(0x8a84a4);
+  const sediva = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), RK = LADENI.kamen.polomer;
+  const kamen = sit((x, y, z) => Math.hypot(x, y * 1.1, z) - 4.2 + 1.6 * sum(x * 0.45 + 9, y * 0.45, z * 0.45), [[-5, -5, -5], [5, 5, 5]], 0.6, (x, y, z, nx, ny, nz, s) => { const k = (0.25 + 0.5 * sum(x, y, z)) * (0.4 + 0.6 * s); return [k * 0.55, k * 0.5, k * 0.7, 0]; }).scale(RK / 3.6, RK / 3.6, RK / 3.6);
+  const kameny = hra.kameny.map(k => {
+    const g = new THREE.Group();
+    k.l.mistni.decompose(g.position, g.quaternion, g.scale);
+    k.l.cast.add(g);
+    return { k, t: telo(kamen, sediva, g) };
+  });
+  // Pára z tlamy ukazuje, kde a kdy výdech nese nahoru.
+  const { dech } = obr, paraLatka = new THREE.SpriteMaterial({ map: krajina.zare, color: 0xbfe6ff, transparent: true, opacity: 0, depthWrite: false });
+  const ustaRam = new THREE.Group();
+  ustaRam.quaternion.setFromRotationMatrix(dech.ram);
+  dech.cast.add(ustaRam);
+  const para = Array.from({ length: 22 }, (_, i) => {
+    const t = new THREE.Sprite(paraLatka);
+    ustaRam.add(t);
+    return { t, x: (i * 0.618) % 1, z: (i * 0.382) % 1, y: i / 22 };
+  });
+  // Šipky říkají, co mlha neřekne: tudy nahoru a nahoře doleva na římsu. Bez výdechu jen slabě svítí.
+  const tvarSipky = new THREE.Shape([[-1.5, -0.7], [0, 0.6], [1.5, -0.7], [1.5, 0.1], [0, 1.4], [-1.5, 0.1]].map(b => new THREE.Vector2(...b)));
+  const sipkaLatka = new THREE.MeshBasicMaterial({ color: 0xa8fff0, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+  const sipky = Array.from({ length: 6 }, (_, i) => {
+    const s = new THREE.Mesh(new THREE.ShapeGeometry(tvarSipky), sipkaLatka);
+    if (i === 5) { s.position.set(-13.2, 25.8, -14.8); s.rotation.z = -Math.PI / 2; } // +u je na obličeji vlevo
+    ustaRam.add(s);
+    return s;
+  });
+  // Oko je na zubech moc blízko, než aby šlo poznat, kam se dívá. Řeknou to samy zuby: oranžová = otevírá se, červená = vidí.
+  const nebezpeci = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  for (const p of obr.plochy) if (p.typ === 'zub') {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.pul.x * 2 - 1, p.pul.z * 2 - 1.3).rotateX(-Math.PI / 2).translate(0, p.pul.y + 0.12, 0), nebezpeci);
+    p.mistni.decompose(m.position, m.quaternion, m.scale);
+    p.cast.add(m);
+  }
+  // Kde na zubech oko nevidí. Odpovídá pravidlům, hlídá to test.
+  const bezpeci = STIN_ZUBU.map(([u1, u2, z1, z2]) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(u2 - u1, z2 - z1), new THREE.MeshBasicMaterial({ color: 0x4dff6a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    m.position.set((u1 + u2) / 2, 4.15, (z1 + z2) / 2); m.rotation.x = -Math.PI / 2;
+    ustaRam.add(m);
+    return m;
+  });
   const ulomky = Array.from({ length: 40 }, () => {
-    const t = telo(new THREE.BoxGeometry(0.12, 0.4, 0.12), kost, scena);
+    const t = telo(new THREE.BoxGeometry(0.12, 0.34, 0.12), kost, scena);
     t.visible = false;
     return { t, vek: 9, rych: new THREE.Vector3() };
   });
@@ -84,103 +144,38 @@ export function vytvorPohled(platno, hra) {
       u.rych.set((Math.random() - 0.5) * 9, 3 + Math.random() * 5, (Math.random() - 0.5) * 9);
     }
   }
-  const oko = new THREE.Group();
-  oko.position.set(0, 6.5, 5.5);
-  obr.cast.hlava.add(oko);
-  const belmo = latka(0xf2f0e4, { emissive: 0x000000 });
-  telo(new THREE.SphereGeometry(2.4, 32, 20), belmo, oko);
+  const zrak = noveOko(latky.srst), oko = zrak.bulva; // otáčí se jen bulva, víčka drží v důlku
+  zrak.g.position.set(0, OKO[1], 12);
+  zrak.g.scale.setScalar(2.6);
+  obr.cast.hlava.add(zrak.g);
   // Světlo oka vychází přesně odtud, odkud počítají pravidla. Kde je za úkrytem stín, tam oko nevidí.
   const zar = new THREE.SpotLight(0xffffff, 0, 0, 0.3, 0.25, 0);
   zar.position.set(...OKO);
   zar.castShadow = true;
   zar.shadow.mapSize.set(1024, 1024);
-  zar.shadow.camera.near = 2; zar.shadow.camera.far = 80;
+  zar.shadow.camera.near = 2; zar.shadow.camera.far = 130; // až na konec paže
   zar.shadow.bias = -0.0005; zar.shadow.normalBias = 0.05;
   obr.cast.hlava.add(zar);
   scena.add(zar.target);
-  oko.traverse(t => { t.castShadow = false; });
   // Kužel pohledu: špička v oku, dno u hrdiny, nebo na úkrytu, který mu stojí v cestě.
   const kuzel = telo(new THREE.ConeGeometry(1, 1, 32, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), scena);
   kuzel.castShadow = kuzel.receiveShadow = false;
-  for (let i = 0; i < 4; i++) // soustředné kruhy, zatím místo spirály
-    telo(new THREE.TorusGeometry(0.3 + i * 0.42, 0.11, 8, 32), latka(0x20242c), oko, 0, 0, Math.sqrt(2.4 ** 2 - (0.3 + i * 0.42) ** 2));
-
-  // --- krajina ---
-  const nahoda = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
-  const stromy = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 9, 7), latka(0x46586a), 520);
-  const nahrobky = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 2, 0.4), latka(0x7d8793), 90);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), svisle = new THREE.Vector3(0, 1, 0);
-  const rozhod = (sit, od, sirka, posad) => {
-    for (let i = 0; i < sit.count; i++) {
-      const strana = nahoda() < 0.5 ? -1 : 1, v = 0.6 + nahoda() * 0.9;
-      q.setFromAxisAngle(svisle, (nahoda() - 0.5) * 0.8);
-      m.compose(new THREE.Vector3(strana * (od + nahoda() * sirka), posad * v, (nahoda() - 0.5) * DLAZDICE), q, new THREE.Vector3(v, v, v));
-      sit.setMatrixAt(i, m);
-    }
-  };
-  rozhod(stromy, 16, 150, 4.5);
-  rozhod(nahrobky, 9, 16, 1);
-  // Tři dlaždice za sebou: les tak vždycky sahá aspoň 400 m před obra i za něj, tedy až za mlhu.
-  const pasy = [0, 1, 2].map(() => {
-    const pas = new THREE.Group();
-    for (const s of [stromy, nahrobky]) {
-      const kopie = new THREE.InstancedMesh(s.geometry, s.material, s.count);
-      kopie.instanceMatrix = s.instanceMatrix;
-      kopie.frustumCulled = false;
-      pas.add(kopie);
-    }
-    scena.add(pas);
-    return pas;
-  });
-  const zeme = telo(new THREE.PlaneGeometry(900, 900), latka(0x5a6672), scena);
-  zeme.rotation.x = -Math.PI / 2;
-  zeme.castShadow = false;
-
-  // Strom života na obzoru: jak hrdina stoupá, tak se blíží.
-  const strom = new THREE.Group();
-  const bezMlhy = c => latka(c, { fog: false, emissive: c, emissiveIntensity: 0.6 });
-  telo(new THREE.CylinderGeometry(4, 7, 40, 12), bezMlhy(0x6b5648), strom, 0, 20);
-  for (const [x, y, r] of [[0, 52, 16], [-13, 44, 11], [13, 45, 11]])
-    telo(new THREE.IcosahedronGeometry(r, 1), bezMlhy(0x4fae9f), strom, x, y);
-  strom.scale.setScalar(1.35);
-  scena.add(strom);
-
   // --- hrdina ---
-  const hrdina = new THREE.Group();
-  const svetla = latka(0xf4f4f0), tmava = latka(0x2c313a);
-  const trup = telo(new THREE.CapsuleGeometry(0.24, 0.42, 6, 14), svetla, hrdina, 0, 0.92);
-  const hlava = telo(new THREE.SphereGeometry(0.27, 20, 14), svetla, hrdina, 0, 1.5);
-  telo(new THREE.SphereGeometry(0.29, 20, 14), tmava, hlava, 0, 0.05, -0.05);
-  const koncetina = (mat, x, y, d) => {
-    const kloub = new THREE.Group();
-    kloub.position.set(x, y, 0);
-    telo(new THREE.CapsuleGeometry(0.085, d, 4, 8), mat, kloub, 0, -d / 2 - 0.04);
-    hrdina.add(kloub);
-    return kloub;
-  };
-  const ruce = [koncetina(svetla, -0.32, 1.2, 0.42), koncetina(svetla, 0.32, 1.2, 0.42)];
-  const nohy = [koncetina(tmava, -0.13, 0.62, 0.42), koncetina(tmava, 0.13, 0.62, 0.42)];
-  const mec = telo(new THREE.BoxGeometry(0.07, 1.15, 0.16), latka(0xcfe4ff, { emissive: 0x6d9bd6, emissiveIntensity: 0.4 }), ruce[1], 0, -1);
+  const { g: hrdina, trup, hlava, ruce, nohy, mec } = hrdinka();
   scena.add(hrdina);
-  const kruh = telo(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: 0x0b1018, transparent: true, opacity: 0.45, depthWrite: false }), scena);
+  const kruh = telo(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: 0x0b1018, transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false }), scena);
   kruh.rotation.x = -Math.PI / 2;
   kruh.castShadow = kruh.receiveShadow = false;
 
-  const duch = new THREE.Group();
-  const zelena = latka(0x63c94e, { emissive: 0x2f7a22, transparent: true, opacity: 0.92 });
-  telo(new THREE.SphereGeometry(0.55, 24, 16), zelena, duch).scale.set(1, 1.15, 0.8);
-  for (const x of [-1, 1]) {
-    telo(new THREE.ConeGeometry(0.2, 0.9, 10), zelena, duch, x * 0.7, 0.05).rotation.z = -x * 1.9;
-    telo(new THREE.SphereGeometry(0.1, 10, 8), tmava, duch, x * 0.2, 0.15, 0.4);
-  }
-  telo(new THREE.ConeGeometry(0.35, 0.9, 12), zelena, duch, 0, -0.7).rotation.x = Math.PI;
+  const duch = novyDuch();
   scena.add(duch);
 
   // --- prach pod chodidlem ---
   const prach = Array.from({ length: 24 }, () => {
-    const t = telo(new THREE.SphereGeometry(1, 10, 8), latka(0x98a2ad, { transparent: true, depthWrite: false }), scena);
-    t.castShadow = false; t.visible = false;
+    const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: krajina.zare, color: 0x9a93b8, transparent: true, depthWrite: false }));
+    t.visible = false;
+    scena.add(t);
     return { t, vek: 9, smer: new THREE.Vector3() };
   });
   let dalsi = 0;
@@ -188,13 +183,20 @@ export function vytvorPohled(platno, hra) {
   const klidne = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const posun = hra.posunKamery(new THREE.Vector3());
   const cil = h.poz.clone(), pom = new THREE.Vector3(), paprsek = new THREE.Raycaster();
-  let otres = 0, faze = 0, duchVelikost = 0, konecCas = 0, cas = 0, rozhledCas = 0, rozhledDoba = 0;
-  const ZABER = new THREE.Vector3(-50, 64, -82), ZABER_CIL = new THREE.Vector3(-22, 34, 45), pohledNa = new THREE.Vector3();
-  const osa = new THREE.Vector3(), matice = new THREE.Matrix4(), barva = new THREE.Color();
+  const svisle = new THREE.Vector3(0, 1, 0);
+  let sipkyFaze = 0;
+  const lezlOd = new THREE.Vector3();
+  const svetylko = new THREE.PointLight(0xffe2b0, 0, 7, 1.2); // pod římsou by zelená hrdinka ve stínu listí zanikla
+  scena.add(svetylko);
+  let divej = null, vicka = 0.6, otres = 0, faze = 0, duchVelikost = 0, konecCas = 0, cas = 0, rozhledCas = 0, rozhledDoba = 0, rozhledMira = 0;
+  const ODJEZD = 1.8, NAVRAT = 1.2; // jak dlouho kamera odjíždí na rozhled a vrací se
+  const ZABER = new THREE.Vector3(-105, 128, -190), ZABER_CIL = new THREE.Vector3(-48, 78, 60), pohledNa = new THREE.Vector3();
+  const osa = new THREE.Vector3(), sluncePosun = new THREE.Vector3(-33, 72, -60), matice = new THREE.Matrix4(), barva = new THREE.Color();
   const smerovani = new THREE.Quaternion();
 
   function velikost() {
     kresli.setSize(innerWidth, innerHeight, false);
+    skladba.setSize(innerWidth, innerHeight);
     kamera.aspect = innerWidth / innerHeight;
     kamera.updateProjectionMatrix();
   }
@@ -207,12 +209,14 @@ export function vytvorPohled(platno, hra) {
     dopredu: v => v.copy(posun).setY(0).normalize().negate(),
 
     /** Kamera se na chvíli zvedne a ukáže obra i strom života, ke kterému jde. */
-    rozhled(doba, hned = false) { rozhledDoba = doba; rozhledCas = hned ? 0.8 : 0; },
-    preskoc() { rozhledCas = Math.max(rozhledCas, rozhledDoba - 0.8); },
+    rozhled(doba, hned = false) { rozhledDoba = doba; rozhledCas = hned ? ODJEZD : 0; rozhledMira = hned ? 1 : 0; },
+    preskoc() { rozhledCas = Math.max(rozhledCas, rozhledDoba - NAVRAT * rozhledMira); },
     get rozhlizi() { return rozhledCas < rozhledDoba; },
 
     snimek(dt) {
       cas += dt;
+      pomalu = Math.max(0, pomalu + (dt > 0.024 ? dt : -2 * dt));
+      if (pomalu > 2 && ostrost > 0.6) { ostrost *= 0.8; pomalu = 0; kresli.setPixelRatio(ostrost); skladba.setPixelRatio(ostrost); velikost(); scena.traverse(o => { if (o.name === 'srst') o.count = Math.ceil(o.count * 0.7); }); }
       for (const u of hra.udalosti) if (/^dup|placnuti/.test(u)) {
         otres = 1;
         if (u === 'placnuti') continue;
@@ -220,31 +224,31 @@ export function vytvorPohled(platno, hra) {
         for (let i = 0; i < 12; i++) {
           const p = prach[dalsi++ % prach.length], u2 = (i / 12) * Math.PI * 2;
           p.vek = 0; p.smer.set(Math.cos(u2), 0.25, Math.sin(u2) * 1.6);
-          p.t.position.set(pom.x + p.smer.x * 3, 0.5, pom.z + p.smer.z * 3);
+          p.t.position.set(pom.x + p.smer.x * 8, 1, pom.z + p.smer.z * 10);
         }
       }
-      const z = -(obr.cas * RYCHLOST % DLAZDICE) - DLAZDICE / 2;
-      pasy.forEach((pas, i) => { pas.position.z = z + i * DLAZDICE; });
       for (const p of prach) {
         p.vek += dt;
         p.t.visible = p.vek < 1.6;
         if (!p.t.visible) continue;
-        p.t.position.addScaledVector(p.smer, 5 * Math.exp(-2.2 * p.vek) * dt);
+        p.t.position.addScaledVector(p.smer, 11 * Math.exp(-2.2 * p.vek) * dt);
         p.t.position.z -= RYCHLOST * dt;
-        p.t.scale.setScalar(0.7 + p.vek * 1.6);
+        p.t.scale.setScalar(7 + p.vek * 11);
         p.t.material.opacity = 0.5 * (1 - p.vek / 1.6);
       }
-      strom.position.set(-62, -4, 90 + 250 * Math.max(0, 1 - hra.cas / LADENI.limit));
+      krajina.strom.position.set(-125, 24, 170 + 420 * Math.max(0, 1 - hra.cas / LADENI.limit));
 
       // nástrahy
       for (const p of obr.plochy) if (p.obraz) {
         p.obraz.visible = !p.pryc;
-        p.obraz.position.x = p.stred.x + (p.cas > 0 ? Math.sin(cas * 60) * 0.06 : 0);
+        p.obraz.position.x = p.obraz.userData.x + (p.cas > 0 ? Math.sin(cas * 60) * 0.06 : 0);
       }
+      ohni();
+      if (hra.udalosti.includes('prulez')) rozsyp(h.poz, listi); // prostrčil se listím
       for (const { k, g, nohy: kn, ruce: kr } of kostrci) {
         if (g.visible && !k.zije) rozsyp(g.getWorldPosition(pom), kost);
         g.visible = k.zije;
-        const s = Math.sin(cas * 9 + k.x0);
+        const s = Math.sin(cas * 9 + k.kde);
         g.position.copy(k.poz); g.position.y += Math.abs(s) * 0.22;
         g.rotation.y = k.smer * Math.PI / 2;
         kn.forEach((n, i) => { n.rotation.x = (i ? 1 : -1) * s * 0.7; });
@@ -256,6 +260,23 @@ export function vytvorPohled(platno, hra) {
         t.rotation.y = cas * 1.6;
         t.position.y = r.poz.y + 1.2 + Math.sin(cas * 2 + r.poz.x) * 0.15;
       }
+      for (const { k, t } of kameny) {
+        if (t.visible && !k.zije && h.srazen > 0) rozsyp(t.getWorldPosition(pom), sut);
+        t.visible = k.zije;
+        t.position.copy(k.poz);
+        t.rotation.x = cas * 5;
+      }
+      paraLatka.opacity += ((dech.fouka ? 0.34 : 0.05) - paraLatka.opacity) * (1 - Math.exp(-6 * dt));
+      for (const p of para) {
+        p.y = (p.y + dt * (dech.fouka ? 0.45 : 0.05)) % 1;
+        // Vyjde z koutku tlamy a hned se stočí vzhůru, tam, kudy se letí.
+        const ven = Math.min(1, p.y / 0.18);
+        p.t.position.set(-6 - ven * (5.5 + p.x * 6), 3.5 + p.y * 23, -14 - p.z * 1.2);
+        p.t.scale.setScalar(2.5 + p.y * 6);
+      }
+      sipkaLatka.opacity += ((dech.fouka ? 0.95 : 0.22) - sipkaLatka.opacity) * (1 - Math.exp(-6 * dt));
+      sipkyFaze = (sipkyFaze + dt * (dech.fouka ? 1.6 : 0.25)) % 1;
+      for (let i = 0; i < 5; i++) { sipky[i].position.set(-13.8, 4 + (i + sipkyFaze) * 4, -14.8); sipky[i].scale.setScalar(Math.min(1, (i + sipkyFaze) * 2, (5 - i - sipkyFaze) * 2)); }
       for (const u of ulomky) {
         u.vek += dt;
         u.t.visible = u.vek < 1.4;
@@ -266,11 +287,12 @@ export function vytvorPohled(platno, hra) {
       const miri = hra.ruka.stav === 'miri' || hra.ruka.stav === 'pada';
       terc.visible = miri;
       if (miri) {
-        const { ruka: { zamek, sirka } } = LADENI, { stred, pul } = obr.zada, x = obr.ruka.bod.x;
+        const { ruka: { zamek, sirka } } = LADENI, { kde: { pul, m }, x, z } = hra.ruka;
         const pevny = hra.ruka.stav === 'pada' || hra.ruka.cas >= zamek;
-        const x1 = Math.max(stred.x - pul.x, x - sirka), x2 = Math.min(stred.x + pul.x, x + sirka);
-        terc.position.set((x1 + x2) / 2, stred.y + pul.y + 0.05, stred.z);
-        terc.scale.x = x2 - x1;
+        const uzke = pul.z <= sirka;
+        const [x1, x2, z1, z2] = [Math.max(-pul.x, x - sirka), Math.min(pul.x, x + sirka), uzke ? -pul.z : Math.max(-pul.z, z - sirka), uzke ? pul.z : Math.min(pul.z, z + sirka)];
+        matice.makeTranslation((x1 + x2) / 2, pul.y + 0.06, (z1 + z2) / 2).premultiply(m).decompose(terc.position, terc.quaternion, terc.scale);
+        terc.scale.set(x2 - x1, 1, z2 - z1);
         terc.material.color.set(pevny ? 0xd0201a : 0xe8b020);
         terc.material.opacity = pevny ? 0.75 : 0.45;
       }
@@ -282,19 +304,21 @@ export function vytvorPohled(platno, hra) {
         smerovani.setFromRotationMatrix(matice.makeBasis(osa, h.nahoru, pom.crossVectors(osa, h.nahoru)));
       }
       hrdina.quaternion.slerp(smerovani, 1 - Math.exp(-14 * dt));
-      const v = Math.hypot(h.rych.x, h.rych.z), leze = h.stav === 'leze', visi = h.plachti || h.stav === 'duch';
-      faze += dt * (leze ? 8 : v * 1.7);
+      const v = Math.hypot(h.rych.x, h.rych.z), leze = h.stav === 'leze' || h.stav === 'vyhoup', visi = h.plachti || h.stav === 'duch', vytah = h.stav === 'vyhoup' ? h.vytah : 0;
+      // Při lezení se ruce a nohy střídají podle uražené cesty: kdo na liáně jen visí, nemává.
+      if (leze) { osa.copy(h.liana ? h.lok : h.poz); faze += lezlOd.lengthSq() ? Math.min(0.5, osa.distanceTo(lezlOd) * 2.6) : 0; lezlOd.copy(osa); } else { faze += dt * v * 1.7; lezlOd.set(0, 0, 0); }
       const kmit = Math.sin(faze) * (h.stav === 'zem' ? Math.min(1, v / 5) * 0.95 : leze ? 0.45 : 0.15);
       ruce.forEach((r, i) => {
         const s = i ? 1 : -1;
-        r.rotation.set(leze ? -2.6 + s * kmit : visi || h.stav === 'vyhoup' ? -3 : s * kmit, 0, visi ? s * 0.12 : h.stav === 'vzduch' ? s * 1.1 : s * 0.12);
+        r.rotation.set(leze ? -2.6 + s * kmit + vytah * 2.3 : // nahoře se o římsu opře a zvedne
+          visi ? -3 : s * kmit, 0, visi ? s * 0.12 : h.stav === 'vzduch' ? s * 1.1 : s * 0.12);
       });
       const seka = h.sek > 0 ? 1 - h.sek / LADENI.sek : -1;
       if (seka >= 0) ruce[1].rotation.set(-3 + 3.4 * seka, 0, 0.9 - 1.6 * seka);
       mec.visible = !leze && !visi;
       trup.rotation.z = hlava.rotation.z = h.omracen > 0 ? Math.sin(cas * 22) * 0.3 : 0;
-      nohy.forEach((n, i) => { n.rotation.x = (i ? -1 : 1) * kmit + (h.stav === 'vzduch' && !visi ? -0.35 : 0); });
-      trup.rotation.x = h.stav === 'zem' ? Math.min(0.18, v * 0.025) : 0;
+      nohy.forEach((n, i) => { n.rotation.x = (i ? -1 : 1) * kmit * (1 - vytah) - (i ? 1.5 : 0.3) * Math.sin(Math.PI * vytah) + (leze ? -0.35 : 0) + (h.stav === 'vzduch' && !visi ? -0.35 : 0); });
+      trup.rotation.x = vytah > 0 ? 0.45 * Math.sin(Math.PI * vytah) : h.stav === 'zem' ? Math.min(0.18, v * 0.025) : 0;
       const natah = h.stav === 'vzduch' && !visi ? Math.max(-0.08, Math.min(0.14, h.rych.y * 0.014)) : 0;
       hrdina.scale.set(1 - natah / 2, 1 + natah, 1 - natah / 2);
 
@@ -307,38 +331,50 @@ export function vytvorPohled(platno, hra) {
       // Stín přímo pod hrdinou: bez něj se ve skoku nedá odhadnout, kam dopadne.
       paprsek.set(pom.copy(h.poz).setY(h.poz.y + 0.5), new THREE.Vector3(0, -1, 0));
       paprsek.far = 40;
-      const pod = h.stav === 'leze' ? null : paprsek.intersectObject(obr.koren, true)[0];
+      const pod = leze ? null : paprsek.intersectObjects(kvadry.filter(k => !k.userData.p.pryc), false)[0];
       kruh.visible = !!pod;
       if (pod) kruh.position.copy(pod.point).setY(pod.point.y + 0.04);
 
       // oko sleduje hrdinu
-      obr.cast.hlava.worldToLocal(pom.copy(h.poz)).sub(oko.position);
-      if (pom.z < 2) pom.z = 2;
+      obr.cast.hlava.worldToLocal(pom.copy(h.poz)).sub(zrak.g.position);
+      pom.z = Math.max(pom.z, 2.7 * Math.hypot(pom.x, pom.y), 0.1); // jinak by se duhovka schovala pod víčko
       oko.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), pom.normalize()), 1 - Math.exp(-4 * dt));
 
       const { stav: okoStav, cas: okoCas } = hra.oko;
       const sviti = okoStav !== 'klid';
-      belmo.emissive.set(okoStav === 'diva' ? 0xd0301a : okoStav === 'varovani' ? 0xa07a10 : 0x000000);
-      kuzel.visible = sviti;
+      zrak.duha.emissive.set(okoStav === 'diva' ? 0xff6a3a : 0xffd070);
+      zrak.duha.emissiveIntensity += ((okoStav === 'diva' ? 2.6 : sviti ? 1.5 : 0.35) - zrak.duha.emissiveIntensity) * (1 - Math.exp(-8 * dt));
+      zrak.iris.rotation.z -= dt * (okoStav === 'diva' ? 3 : 0.25); // spirála se roztočí, když hypnotizuje
+      // Víčka: v klidu ospalá, při hledání se otevřou. Občas mrkne, ale nikdy, když se dívá.
+      const mrk = !sviti && cas % 5.3 < 0.16;
+      vicka += ((mrk ? 0.04 : hra.konec ? 0.42 : okoStav === 'diva' ? 1 : hra.mech === MECH.tlama ? (sviti ? 0.4 : 0.03) : sviti ? 0.85 : 0.62) - vicka) * (1 - Math.exp(-(mrk ? 40 : 9) * dt));
+      zrak.horni.rotation.x = -1.25 * vicka + 0.12; zrak.dolni.rotation.x = 1.15 * vicka - 0.05;
+      kuzel.visible = sviti && hra.oko.kde === 'paze'; // na zubech je hrdina hned pod okem
       if (sviti) {
         zar.getWorldPosition(kuzel.position);
         pom.copy(h.poz).setY(h.poz.y + 1);
         kuzel.lookAt(pom);
-        const siroko = okoStav === 'diva' ? 3.2 : 0.6 + okoCas * 0.8;
+        const siroko = okoStav === 'diva' ? 4 : 1 + okoCas;
         const { dosah } = hra.oko;
         kuzel.scale.set(siroko * dosah, siroko * dosah, kuzel.position.distanceTo(pom) * dosah);
         kuzel.material.color.copy(barva.set(okoStav === 'diva' ? 0xff5a30 : 0xffd040));
         kuzel.material.opacity = okoStav === 'diva' ? 0.16 : 0.1;
         zar.color.copy(barva);
         zar.target.position.copy(pom);
-        zar.angle = Math.atan(6 / kuzel.position.distanceTo(pom));
+        zar.angle = Math.min(1.1, Math.atan(10 / kuzel.position.distanceTo(pom)));
       }
       // Zhasíná se silou, ne přes `visible`: to by se pokaždé znovu překládaly shadery.
       const zmena = 1 - Math.exp(-10 * dt);
       zar.intensity += ((okoStav === 'diva' ? 7 : sviti ? 4 : 0) - zar.intensity) * zmena;
+      const naZubech = hra.mech === MECH.tlama && !hra.konec, hlida = sviti && hra.oko.kde === 'tvar';
+      for (const m of bezpeci) { m.material.opacity += ((hlida ? 0.75 : naZubech ? 0.3 : 0) - m.material.opacity) * zmena; m.renderOrder = 1; }
+      if (hlida) nebezpeci.color.set(okoStav === 'diva' ? 0xff1a10 : 0xff7a00);
+      nebezpeci.opacity += ((!hlida ? 0 : okoStav === 'diva' ? 0.7 : 0.35 + 0.2 * Math.sin(cas * 14)) - nebezpeci.opacity) * zmena;
       zar.shadow.autoUpdate = sviti;
-      slunce.intensity += ((sviti ? 0.9 : 2.4) - slunce.intensity) * zmena;
-      nebe.intensity += ((sviti ? 0.9 : 1.5) - nebe.intensity) * zmena;
+      const jas = sviti ? SVETLO.tma : 1;
+      slunce.intensity += (SVETLO.mesic * jas - slunce.intensity) * zmena;
+      zapad.intensity += (SVETLO.zapad * jas - zapad.intensity) * zmena;
+      nebe.intensity += (SVETLO.nebe * (sviti ? 0.6 : 1) - nebe.intensity) * zmena;
       // Kruh pod nohama říká totéž: zelený = schovaný, červený = oko tě vidí.
       kruh.material.color.set(!sviti ? 0x0b1018 : hra.oko.vidi ? 0xff3018 : 0x6dff6a);
       kruh.material.opacity = sviti ? 0.9 : 0.45;
@@ -350,30 +386,44 @@ export function vytvorPohled(platno, hra) {
         // Odměna nahoře: kamera odletí a ukáže celého obra.
         konecCas += dt;
         const k = Math.min(1, konecCas / 6), s = k * k * (3 - 2 * k), u = -1.15 + konecCas * 0.05;
-        pom.set(Math.sin(u) * 82, 16, Math.cos(u) * 82);
+        pom.set(Math.sin(u) * 205, 30, Math.cos(u) * 205);
         posun.lerp(pom, s * 0.05);
-        cil.lerp(pom.set(0, 32, 0), s * 0.05);
+        cil.lerp(pom.set(0, 80, 0), s * 0.05);
       } else {
         hra.posunKamery(pom);
-        posun.lerp(pom, 1 - Math.exp(-1.8 * dt));
+        // Těsně pod římsou by hrdinu zakryla, kamera se proto podívá zespodu.
+        const pod = h.stav === 'leze' && h.liana.cil ? Math.max(0, Math.min(1, (h.lok.y - h.liana.pul.y + 8) / 2)) : h.stav === 'vyhoup' && !vytah ? 1 : 0;
+        pom.y -= pod * (pom.y + 4);
+        posun.lerp(pom, 1 - Math.exp(-(pod || h.stav === 'vyhoup' ? 3.2 : 1.8) * dt));
         cil.lerp(pom.copy(h.poz).setY(h.poz.y + 2.4), mekce);
       }
       kamera.position.copy(cil).add(posun);
+      svetylko.position.copy(posun).normalize().multiplyScalar(2.2).add(h.poz); svetylko.position.y += 1.6;
+      svetylko.intensity += ((leze ? 5 : 0) - svetylko.intensity) * (1 - Math.exp(-5 * dt));
       otres *= Math.exp(-3.2 * dt);
       if (!klidne) kamera.position.y += Math.sin(cas * 38) * 0.13 * otres;
       pohledNa.copy(cil);
       if (rozhledCas < rozhledDoba) {
         rozhledCas += dt;
-        const w = Math.max(0, Math.min(1, rozhledCas / 0.8, (rozhledDoba - rozhledCas) / 0.8)), s = w * w * (3 - 2 * w);
-        kamera.position.lerp(ZABER, s);
+        const w = rozhledMira = Math.max(0, Math.min(rozhledDoba - rozhledCas > NAVRAT ? 1 : rozhledMira, rozhledCas / ODJEZD, (rozhledDoba - rozhledCas) / NAVRAT)), s = w * w * (3 - 2 * w);
+        kamera.position.lerp(pom.copy(ZABER).applyAxisAngle(svisle, (rozhledCas / rozhledDoba - 0.5) * 0.5), s); // pomalu krouží kolem obra
         pohledNa.lerp(ZABER_CIL, s);
       }
+      if (divej) { const u = divej[2] ? h.poz : pom.set(0, 0, 0); kamera.position.set(...divej[0]).add(u); pohledNa.set(...divej[1]).add(u); }
       kamera.lookAt(pohledNa);
 
+      // Slunce jde s kamerou kolem obra, aby hrdina nelezl ve stínu.
+      pom.copy(posun).setY(0).normalize().multiplyScalar(66).applyAxisAngle(svisle, -0.45).setY(72);
+      sluncePosun.lerp(pom, 1 - Math.exp(-0.8 * dt));
       slunce.target.position.copy(cil);
-      slunce.position.copy(cil).add(pom.set(-22, 48, -44));
-      kresli.render(scena, kamera);
+      slunce.position.copy(cil).add(sluncePosun);
+      krajina.aktualizuj(cas, obr.cas * RYCHLOST, kamera, cil);
+      skladba.render(dt);
     },
+    /** Pevný záběr na focení: [odkud, kam, vůči hrdinovi], nebo null. */
+    foto(z) { divej = z; },
+    kresli, scena, kamera,
+    /** Kamera skočí rovnou k hrdinovi (ladění). */
     znovu() { cil.copy(h.poz); hra.posunKamery(posun); konecCas = 0; },
   };
 }

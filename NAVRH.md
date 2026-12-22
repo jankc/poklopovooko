@@ -10,20 +10,51 @@ boss i celý level.
 ## Rozhodnuto
 - Obr je level a na konci se **zachrání**, nezabíjí.
 - Jeden hráč. Vybere si Luka, nebo Anabeth.
-- Všechno zadarmo. Postavy se modelují skriptem v Blenderu, hýbe jimi kód.
-  Kresby se nenahrávají do žádné služby na 3D modely.
+- Všechno zadarmo. Poklop, postavy a strom se modelují výpočtem přímo v kódu, tvrdé předměty
+  (meč, náhrobky, věž) v Scultě. Hýbe jimi kód. Kresby se nenahrávají do žádné služby na 3D modely.
 - Kamera se vede sama. Ovládání: pohyb, skok (podržením ve vzduchu plachtíš), sek.
 - Pád není smrt, ale něco stojí: duch chytí hrdinu třikrát a vrátí ho na poslední mech.
   Nový mech mu jedno chycení přidá. Když už sílu nemá, udrží ho až o mech níž (návrat na chodidlo byl moc přísný).
 - V jednom skoku unese duch hrdinu jen kousek. Celou cestu ho nese jen z dlaně na hlavu.
 
-## Průběh (asi 15 minut)
-1. **Hon** — jízda na ohnivém jelenovi mezi dopadajícími chodidly.
-2. **Výstup** — po slámě a liánách. Kostrči po Poklopovi skáčou jako blechy
-   a při zásahu se rozsypou na kosti.
-3. **Ruka** — Poklop si hrdiny všimne a zkouší ho setřást. Pak skok do prázdna.
-4. **Oko** — hledá hrdinu kuželem světla. Schovej se, jinak tě zhypnotizuje.
-5. **Krkavčice** — souboj na Poklopově hlavě, rozbíjejí se její runy.
+## Průběh
+Poklop měří 140 m a trasa vede kolem celého těla. Mechů je dvanáct, úsek začíná na každém z nich.
+
+| Úsek | Kde | Co tam je |
+|---|---|---|
+| Chodidlo | zadní strana nohy | drolivá sláma na kývajícím se lýtku |
+| Koleno | mezi nohama, stehno | přeskok na druhé koleno, kamení při lezení nahoru |
+| Opasek | záda | houpačka, kostrči |
+| Bok | bok a břicho | zasouvající se žebra, houpání na lanech |
+| Břicho | zepředu, pak pod paží | přeskok mezi liánami, vlna knoflíků, drolivý most, na kterém se nesmí zastavit |
+| Záda | záda | pěst na úzké římse, přeskoky mezi liánami |
+| Lopatka | páteř | zajíždějící obratle, kamení při lezení stranou |
+| Rameno | paže | oko s úkryty, kostrči mezi nimi |
+| Dlaň | vzduch | dlaň hrdinu zvedne a on letí k obličeji |
+| Tlama | zuby pod okem | oko z bezprostřední blízkosti, výdech vynese hrdinu nahoru |
+| Obočí | čelo a spánek | hýbající se obočí, dvě náušnice, drolivé vlasy |
+| Temeno | hlava | kostrči a tři runy, Poklop se buší pěstí do hlavy |
+
+Chybí zatím úvodní jízda na jelenovi a souboj s Krkavčicí.
+
+Rozhled kamery přeskočí jen Escape a hrozby při něm stojí. Seká se klávesou F nebo myší.
+
+Na zubech oko v klidu spí. Než se podívá, zuby zoranžoví, pak zčervenají; zelená místa jsou opravdu ve stínu (hlídá test). Kudy nese výdech, ukazují šipky.
+
+### Překážky se neopakují jako kopie
+Každá je nejvýš **třikrát** a pokaždé se hraje jinak. Liány jsou cesta, ne překážka. Kde liána vede na římsu, prochází jí zarostlým otvorem; hrdina nikdy neobchází převis vzduchem.
+
+| Překážka | 1 | 2 | 3 |
+|---|---|---|---|
+| Drolivá sláma | schody na kývající se noze | dlouhý most, běh bez zastavení | vlasy nad propastí |
+| Houpačka | stojí se na ní | lana, na kterých se visí | dvě náušnice proti sobě |
+| Kostrči | hlídka na opasku | na paži, zatímco hledá oko | souboj o runy, drtí je i pěst |
+| Pěst | úzká římsa, uhýbá se do stran | volná plocha, uhýbá se všemi směry | |
+| Oko | úkryty na paži | přímo nad hlavou, stín pod pyskem a za klem | |
+| Zasouvací římsy | žebra ve vlně | obratle na střídačku | |
+| Výtahy | vlna knoflíků | obočí | |
+| Kamení | leze se nahoru, padá na hrdinu | leze se stranou, padá před něj | |
+| Jen jednou | přeskok kolen, let z dlaně, výdech | | |
 
 **Zvrat:** spirála v oku znamená, že zhypnotizovaný je sám Poklop. Hrdina ho
 probudí a Poklop Krkavčici odfoukne.
@@ -31,9 +62,17 @@ probudí a Poklop Krkavčici odfoukne.
 Zelené fleky z kresby Poklopa jsou **mechové ostrovy**: odpočinek a místo návratu.
 
 ## Vzhled
-Noční mlha, velký měsíc, zářící mech, runy a oko. Společné světlo a materiály,
-ale proporce a barvy z kreseb: Luke černobílý v barevném světě, Anabeth chibi.
+**Kresby jsou jen předloha.** Bere se z nich, podle čeho postavu poznáš (Poklop: rohy, spirálové oko
+s řasami, žluté a černé zuby, mech, dlouhé prsty, rozšířené nohy), zbytek má být propracovanější.
+Pohádkový soumrak: měsíc za kamerou, záře u stromu života, svítící houby, runy a oko.
 Strašidelné, ale milé. Žádná krev.
+
+- `src/telo.js` — Poklopovo tělo jako funkce vzdálenosti. U trasy se přimkne ke kvádrům z pravidel,
+  dál se smí vyklenout. Test hlídá, že kůže nezasahuje tam, kde hrdina stojí nebo leze.
+- `src/kulisy.js` — římsy, liány, zuby, kosti a srst. Úkryty musí vyplnit svůj kvádr, jinak by stín oka lhal.
+- `src/latky.js` materiály, `src/krajina.js` obloha, les a strom, `src/postavy.js` hrdinka, duch, kostrči a oko.
+- `tools/modely.sculta` → `node tools/modely.mjs` → `src/modely.js`.
+- Ladění: `?kvadry` v adrese ukáže kvádry z pravidel přes hotový obraz.
 
 ## Co ukázalo první hraní
 Šedá zkouška byla **moc snadná a krátká**, hrdina **procházel římsami** a **strom života
@@ -41,17 +80,20 @@ nebyl skoro vidět**. Proto:
 - delší trasa s nástrahami: přeskok mezi kráčejícíma nohama, houpačka, kostrči, drolící
   se sláma, plácající ruka, oko s úkryty a runy na temeni,
 - na římsu se přelézá zvenku a test hlídá, že se hrdina do obra nezaboří,
-- úvodní záběr na strom, rozhled na nových meších a limit: Poklop dojde ke stromu za 10 minut.
+- úvodní záběr na strom, rozhled na nových meších a limit: Poklop dojde ke stromu (tehdy za 10 minut).
 
 Druhé hraní: **duch hru moc zjednodušoval**, **ruce se nedalo uhnout** a **na paži nebylo poznat,
 jestli je hrdina schovaný**. Proto má duch omezenou sílu, z ruky je menší pěst se stínem, který
 nejdřív sleduje (žlutá) a pak stojí (červená), a oko doopravdy svítí: kde je stín, tam nevidí.
 
+Třetí hraní: hra byla pořád **malá a krátká**. Obr je proto 2,5× vyšší, trasa vede kolem celého
+těla a bot ji leze třikrát déle (196 s místo 66 s). Limit je 20 minut.
+
 Bot (`test/bot.js`) pozná, jestli se trasa dá vylézt. Obtížnost se ladí podle dětí.
 
 ## Postup
-1. **Šedá zkouška** — kráčející obr, lezení, skok, plachtění, kamera. *Teď.*
+1. **Šedá zkouška** — kráčející obr, lezení, skok, plachtění, kamera. Hotová.
    Otázka, na kterou odpovídá: baví lézt po obrovi i bez grafiky?
-2. **Jedna hotová ukázka** — Anabeth na Poklopově noze v noční mlze.
+2. **Vzhled** — Poklop, krajina a Anabeth v celé trase. *Teď.*
    Otázka: stačí kvalita modelů?
-3. Ostatní postavy a celá hra.
+3. Luke a výběr postavy, Krkavčice, jízda na jelenovi, dotykové ovládání.

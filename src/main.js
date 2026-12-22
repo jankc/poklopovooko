@@ -1,5 +1,5 @@
 import { vytvorHru, LADENI } from './hra.js';
-import { RYCHLOST } from './obr.js';
+import { RYCHLOST, VYSKA_OBRA, MECH } from './obr.js';
 import { vytvorPohled } from './pohled.js';
 import { Vector3 } from '../vendor/three.core.js';
 
@@ -8,22 +8,22 @@ const hra = vytvorHru();
 const pohled = vytvorPohled($('platno'), hra);
 
 // --- vstup -------------------------------------------------------------------
-const KLAVESY = { KeyW: 'n', ArrowUp: 'n', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'p', ArrowRight: 'p', Space: 's', KeyJ: 'x', KeyX: 'x', Enter: 'x' };
+const KLAVESY = { KeyW: 'n', ArrowUp: 'n', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'p', ArrowRight: 'p', Space: 's', KeyF: 'x', KeyE: 'x', KeyJ: 'x', KeyX: 'x', Enter: 'x' }; // F je po ruce u WASD i levou rukou, když pravá drží šipky
 const drzene = new Set();
 let skok = false, sek = false, bezi = false;
 const ma = co => [...drzene].some(k => KLAVESY[k] === co);
 addEventListener('keydown', e => {
   if (e.code === 'KeyM' && !e.repeat) ztlumit();
-  if (!bezi || !KLAVESY[e.code]) return;
+  if (e.code === 'Escape' && bezi) pohled.preskoc(); // jen Escape: držená klávesa pohybu by rozhled hned utnula
+  if (!bezi || !KLAVESY[e.code] || e.metaKey || e.ctrlKey) return;
   e.preventDefault();
   if (!e.repeat) {
-    if (pohled.rozhlizi) pohled.preskoc();
-    else if (e.code === 'Space') skok = true;
-    else if (KLAVESY[e.code] === 'x') sek = true;
+    if (e.code === 'Space') skok = !pohled.rozhlizi;
+    else if (KLAVESY[e.code] === 'x') sek = !pohled.rozhlizi;
   }
   drzene.add(e.code);
 });
-$('platno').addEventListener('pointerdown', () => { if (pohled.rozhlizi) pohled.preskoc(); else sek = true; });
+$('platno').addEventListener('pointerdown', () => { if (!pohled.rozhlizi) sek = true; });
 addEventListener('keyup', e => drzene.delete(e.code));
 addEventListener('blur', () => drzene.clear());
 
@@ -74,6 +74,7 @@ Object.assign(ZVUKY, {
   dupL: ZVUKY.dupP, placnuti: ZVUKY.dupP,
   sek: () => ton(900, 300, 0.12, 0.12, 'triangle'),
   kosti: () => [0, 60, 120].forEach(t => setTimeout(() => ton(900 - t * 3, 500, 0.07, 0.2, 'square'), t)),
+  prulez: () => { ton(520, 180, 0.18, 0.12, 'sawtooth'); ZVUKY.skok(); },
   runa: () => { ton(880, 1760, 0.5, 0.2); ton(440, 110, 0.5, 0.2, 'triangle'); },
   rana: () => ton(200, 60, 0.25, 0.4, 'square'),
   praskla: () => ton(300, 90, 0.2, 0.2, 'sawtooth'),
@@ -81,32 +82,49 @@ Object.assign(ZVUKY, {
   'oko-varovani': () => { ton(330, 330, 0.18, 0.25, 'triangle'); setTimeout(() => ton(330, 330, 0.18, 0.25, 'triangle'), 350); },
   'oko-diva': () => ton(180, 90, 1.6, 0.25, 'sawtooth'),
   hypnoza: () => ton(600, 80, 1, 0.3),
+  kamen: () => ton(240, 90, 0.35, 0.3, 'square'),
+  dech: () => ton(160, 420, 1.4, 0.25, 'triangle'),
 });
 
 // --- texty -------------------------------------------------------------------
-const RADY = [
-  'Vylez po liáně na koleno. Pak přeskoč na druhou nohu, až budou kolena u sebe.',
-  'Počkej na houpačku. Kostrče rozsekneš klávesou J, žlutá sláma se drolí!',
-  'Žlutý stín pěsti tě sleduje. Jakmile zčervená, uteč z něj!',
-  'Po paži doprava. Když se oko rozsvítí, schovej se do stínu za úkryt.',
-  'Vydrž na dlani, zvedne tě. Pak skoč na hlavu a drž mezerník, duch tě ponese.',
-  'Rozsekni všechny tři fialové runy!',
-];
-const rozhledy = new Set([1, 2, 3]); // každý jen poprvé
+const RADY = {
+  [MECH.chodidlo]: 'Vylez po liáně. Žlutá sláma se drolí, nestůj na ní!',
+  [MECH.koleno]: 'Přeskoč na druhé koleno, až bude níž než ty. Pak uhýbej padajícímu kamení.',
+  [MECH.opasek]: 'Počkej na houpačku. Kostrče rozsekneš klávesou F nebo myší.',
+  [MECH.bok]: 'Poklop dýchá a žebra zajíždějí. Pak se chyť lana a odskoč z něj šipkou do strany a mezerníkem.',
+  [MECH.bricho]: 'Po liánách nahoru a přes knoflíky zpátky. Přes slaměný most utíkej, nezastavuj se!',
+  [MECH.zada]: 'Žlutý stín pěsti tě sleduje. Jakmile zčervená, uteč z něj!',
+  [MECH.lopatka]: 'Po obratlích nahoru, pak po břečťanu doprava. Pozor na kamení!',
+  [MECH.rameno]: 'Po paži doprava. Když se oko rozsvítí, schovej se do stínu za úkryt.',
+  [MECH.dlan]: 'Vydrž na dlani, zvedne tě. Pak skoč k obličeji a drž mezerník, duch tě ponese.',
+  [MECH.oboci]: 'Obočí se hýbe. Z náušnice na náušnici přeskoč, až budou u sebe.',
+  [MECH.temeno]: 'Rozsekni všechny tři fialové runy! Po první se Poklop začne bušit do hlavy.',
+};
+// Na zubech záleží na tom, kde hrdina stojí a jestli Poklop zrovna vydechuje.
+const naHlave = new Vector3();
+function radaTlama() {
+  const { h, obr } = hra, u = -obr.cast.hlava.worldToLocal(naHlave.copy(h.poz)).x, oko = hra.oko.stav !== 'klid';
+  if (h.vDechu || (h.stav === 'vzduch' && u < -11)) return 'Drž mezerník! Dech tě nese nahoru, tam zamiř doleva na římsu.';
+  if (oko && hra.oko.vidi) return hra.oko.stav === 'varovani' ? 'Oko se otevírá! Honem na zelené místo!' : 'Oko tě vidí! Honem na zelené!';
+  if (u > -6) return oko ? 'Na zeleném tě oko nevidí. Počkej, až se zavře.' : 'Oko spí. Skoč po zubech doprava na další zelené místo.';
+  return obr.cas % 6 < 2.4 ? 'TEĎ! Skoč doprava do páry a drž mezerník!' : 'Dál zuby nevedou. Počkej, až vpravo vyletí pára, a skoč do ní.';
+}
+const rozhledy = new Set([MECH.opasek, MECH.zada, MECH.rameno]); // každý jen poprvé
 let mistoDo = 0, hypnozaDo = 0, doluDo = 0;
 function texty(ted) {
   for (const u of hra.udalosti) {
     ZVUKY[u]?.();
-    if (u === 'mech') { $('misto').textContent = hra.napis; mistoDo = ted + 1800; if (rozhledy.delete(hra.mech)) pohled.rozhled(3.4); }
+    if (u === 'mech') { $('misto').textContent = hra.napis; mistoDo = ted + 1800; if (rozhledy.delete(hra.mech)) pohled.rozhled(8); }
     if (u === 'cil' || u === 'prohra') setTimeout(konec, 5000);
     if (u === 'hypnoza') hypnozaDo = ted + 1600;
     if (u === 'dolu') doluDo = ted + 4000;
   }
   $('misto').style.opacity = ted < mistoDo ? 1 : 0;
-  const rada = hra.konec ? '' : pohled.rozhlizi ? 'Poklop jde rozšlápnout strom života. Zastav ho včas!'
+  const rada = hra.konec ? '' : pohled.rozhlizi ? 'Poklop jde rozšlápnout strom života. Zastav ho včas! (Esc přeskočí)'
     : ted < doluDo ? 'Duch už neměl sílu a udržel tě až o kus níž.'
     : ted < hypnozaDo ? 'Oko tě zhypnotizovalo!' : hra.h.stav === 'duch' ? 'Mám tě!'
-    : hra.oko.stav !== 'klid' ? (hra.oko.vidi ? 'Oko tě vidí! Honem do stínu!' : 'Jsi schovaný. Počkej, až zhasne.')
+    : hra.mech === MECH.tlama ? radaTlama()
+    : hra.oko.stav !== 'klid' && hra.h.stav !== 'duch' ? (hra.oko.vidi ? 'Oko tě vidí! Honem do stínu!' : 'Jsi schovaný. Počkej, až zhasne.')
     : RADY[hra.mech];
   if ($('rada').textContent !== rada) $('rada').textContent = rada;
   $('rada').style.opacity = rada ? 1 : 0;
@@ -116,7 +134,7 @@ function texty(ted) {
   const zbyva = LADENI.limit - hra.cas;
   $('cas').textContent = `Strom života: ${Math.max(0, Math.ceil(zbyva * RYCHLOST / 10) * 10)} m`;
   $('cas').style.color = zbyva < 90 ? '#ff9d8a' : '';
-  $('vyska').firstElementChild.style.height = Math.min(100, Math.max(0, hra.h.poz.y / 57 * 100)) + '%';
+  $('vyska').firstElementChild.style.height = Math.min(100, Math.max(0, hra.h.poz.y / VYSKA_OBRA * 100)) + '%';
 }
 const cas = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -136,8 +154,10 @@ $('start').addEventListener('click', () => {
   $('panel').hidden = true;
   $('start').blur();
   bezi = true;
-  pohled.rozhled(5.5, true);
+  pohled.rozhled(10, true);
 });
+$('start').textContent = 'Začít'; // tělo je vymodelované, může se hrát
+$('start').disabled = false;
 $('start').focus();
 
 // --- smyčka ------------------------------------------------------------------
@@ -148,6 +168,7 @@ function snimek(ted) {
   predtim = ted;
   if (!bezi) pohled.dopredu(dopredu);
   const hraje = bezi && !hra.konec && !pohled.rozhlizi, casPred = hra.cas;
+  hra.rozhled = pohled.rozhlizi;
   hra.krok(dt, hraje ? vstup() : stoji);
   if (!hraje) hra.cas = casPred; // při rozhledu a v menu čas neběží
   texty(ted);

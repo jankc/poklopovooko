@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Hora jménem Poklop — šedá zkouška</title>
+<title>Hora jménem Poklop</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3444; color: #eef3fa;
     font: 600 18px/1.45 ui-rounded, system-ui, sans-serif; }
@@ -27,6 +27,7 @@
   kbd { background: #33435c; border-radius: 6px; padding: .1em .5em; font: inherit; }
   button { font: inherit; font-size: 22px; margin-top: .6em; padding: .6em 1.6em; border: 0; border-radius: 14px;
     background: #8fd67a; color: #10210b; cursor: pointer; }
+  button:disabled { background: #5c6b80; color: #dfe7f2; cursor: default; }
   button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
 </style>
 </head>
@@ -41,10 +42,11 @@
 </div>
 <div id="panel">
   <h1 id="nadpis">Hora jménem Poklop</h1>
-  <p id="text">Šedá zkouška. Vylez obrovi až na hlavu a rozbij runy, než dojde ke stromu života.</p>
-  <p><kbd>W A S D</kbd> nebo <kbd>šipky</kbd> pohyb · <kbd>mezerník</kbd> skok · <kbd>J</kbd> nebo klik sek · <kbd>M</kbd> zvuk</p>
-  <button id="start">Začít</button>
+  <p id="text">Vylez obrovi až na hlavu a rozbij runy, než dojde ke stromu života.</p>
+  <p><kbd>W A S D</kbd> nebo <kbd>šipky</kbd> pohyb · <kbd>mezerník</kbd> skok · <kbd>F</kbd> nebo klik myší sek · <kbd>M</kbd> zvuk</p>
+  <button id="start" disabled>Poklop se probouzí…</button>
 </div>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
