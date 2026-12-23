@@ -81,6 +81,20 @@ Každá je nejvýš **třikrát** a pokaždé se hraje jinak. Liány jsou cesta,
 **Zvrat:** spirála v oku znamená, že zhypnotizovaný je sám Poklop. Hrdina ho
 probudí a Poklop Krkavčici odfoukne.
 
+## Závěrečný film
+
+Po třetí runě běží asi 45 vteřin dlouhý film. Escape, Start nebo tlačítko Přeskočit vedou rovnou na výsledek, P ho zastaví.
+
+1. Poklop se probudí: spirála se odvine a po mrknutí má laskavé zelené oko.
+2. Nadechne se a Krkavčici odfoukne až do bažiny.
+3. Donese hrdinu na dlani ke stromu života. Poslední skok zmáčkne hráč sám; když to do pěti vteřin neudělá, vezme ho duch.
+4. Jakmile se hrdina stromu dotkne, rozběhne se od něj po krajině vlna: rozední se, les rozkvete a Poklop obroste květy od nohou po rohy.
+5. Poklop si sedne a na jeho dlani tancují Luke, Anabeth, duch i kostrči.
+6. Krkavčice vyleze z bláta a dupe, na hlavě jí vykvete kytka. Poklop mrkne na hráče.
+
+Kdy se co stane, je v `src/finale.js` (`CASTI`), jak to vypadá v `src/konec.js` a rozkvět materiálů v `src/latky.js`.
+Všechno se počítá jen z času filmu, takže přeskočení skončí stejným obrazem jako celý film.
+
 Zelené fleky z kresby Poklopa jsou **mechové ostrovy**: odpočinek a místo návratu.
 
 ## Vzhled

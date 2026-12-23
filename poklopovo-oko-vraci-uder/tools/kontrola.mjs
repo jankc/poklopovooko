@@ -1,10 +1,10 @@
-// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac|vyber|boj|pauza (python3 ../tools/server.py musí běžet)
+// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac|vyber|boj|pauza|konec|konec2|konecCely|konecOvladani|konecPas|prohra (python3 ../tools/server.py musí běžet)
 // Hraje skutečnými klávesami, ukládá snímky do .kontrola/ a hlásí chyby konzole.
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const OUT = new URL('../.kontrola', import.meta.url).pathname;
-const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok', 'ipad', 'ovladac', 'vyber', 'boj', 'pauza'];
+const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok', 'ipad', 'ovladac', 'vyber', 'boj', 'pauza', 'konec', 'konec2', 'konecCely', 'konecOvladani', 'konecPas', 'prohra'];
 const POSTAVA = process.env.POSTAVA ?? 'anabeth'; // POSTAVA=luke zahraje scénu s Lukem
 const SCENA = process.argv[2]; // každá scéna má vlastní Chrome, takže můžou běžet zároveň
 if (!SCENY.includes(SCENA)) throw new Error('scéna: ' + SCENY.join(' | '));
@@ -45,7 +45,7 @@ try {
   const ipad = SCENA === 'ipad', rozmer = (width, height) => cdp('Emulation.setDeviceMetricsOverride', ipad ? { width, height, deviceScaleFactor: 2, mobile: true } : { width, height, deviceScaleFactor: 1, mobile: false });
   await rozmer(...(ipad ? [1180, 820] : [1440, 900]));
   if (ipad) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  if (['ovladac', 'pauza'].includes(SCENA)) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [null, pad];` });
+  if (['ovladac', 'pauza', 'konec', 'konec2', 'konecOvladani'].includes(SCENA)) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [null, pad];` });
   await cdp('Page.navigate', { url: ADRESA });
   for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); // tělo se modeluje při načtení
   console.log('načteno za', await js('Math.round(performance.now())'), 'ms'); await cekej(500);
@@ -229,6 +229,55 @@ try {
       await postav('hlava', 0, -16, 25, -16); await cekej(2500); await foto('23-vlasy');
       await mech(11); await foto('24-temeno');
     },
+    async vyhraj() { await mech(11, 1200); await js(`(({ hra }) => { hra.krkavcice.kolo = 3; hra.runy.forEach(r => { r.zije = false; }); hra.konec = true; hra.udalosti.push('cil'); hra.cas = 754; hra.pady = 3; })(ladeni)`); await cekej(150); },
+    async konecPas() { // snímek každé 1,2 s ze skutečného běhu; všichni kostrči jsou cestou rozsekaní a pěst zrovna mířila
+      await mech(11, 1200); await js(`(({ hra }) => { hra.kostrci.forEach(k => { k.zije = false; }); hra.ruka.stav = 'miri'; hra.ruka.cas = 1; hra.ruka.kde = hra.obr.temeno; hra.ruka.x = hra.ruka.z = 0; })(ladeni)`); await this.vyhraj();
+      const zeme = () => js(`(() => { let z = []; ladeni.pohled.scena.traverse(o => { if (o.name === '' && o.type === 'Group' && o.children[0]?.isInstancedMesh && o.children.length > 8) z.push(o.position.z); }); return JSON.stringify(z); })()`);
+      let pred, hnulo = 0, n = 0; const od = Date.now();
+      while (!await js(`!document.getElementById('panel').hidden`) && n < 60) {
+        await writeFile(`${OUT}/97-${String(n).padStart(2, '0')}.jpg`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 70 })).result.data, 'base64'));
+        const z = await zeme(); if (await js('ladeni.hra.finale.cas') > 3) { if (pred) hnulo = Math.max(hnulo, ...JSON.parse(z).map((v, i) => Math.abs(v - JSON.parse(pred)[i]))); pred ??= z; }
+        n++; await cekej(Math.max(0, od + n * 1200 - Date.now()));
+      }
+      console.log('   snímků', n, 'dlaždic', JSON.parse(pred).length); console.log('   krajina se od zastavení posunula o', hnulo, 'm'); await over('krajina pod sedícím obrem stojí', String(hnulo < 0.01 && JSON.parse(pred).length === 3));
+    },
+    async prohra() {
+      await mech(5, 1200); await js('ladeni.hra.cas = 1349.9'); await cekej(2500); await over('film se po prohře nespustí', `!ladeni.hra.finale.bezi && ladeni.hra.prohra && !document.body.classList.contains('film')`); await foto('98-prohra');
+      await dokud(`!document.getElementById('panel').hidden`, 5000); await over('výsledek prohry', `document.getElementById('nadpis').textContent === 'Poklop došel ke stromu'`); await foto('98-prohra-vysledek');
+    },
+    async konecCely() { // celý film v opravdovém čase a bez stisku: kde se zasekne?
+      await mech(11, 1200); await js(`globalThis.dlouhe = []; globalThis.snimku = 0; globalThis.posun = 0; (() => { let p = performance.now(), z0; const pas = []; ladeni.pohled.scena.traverse(o => { if (o.type === 'Group' && o.children.length > 8 && o.children[0].isInstancedMesh) pas.push(o); }); globalThis.pasu = pas.length; const f = t => { snimku++; if (ladeni.hra.finale.cas > 2) { z0 ??= pas.map(o => o.position.z); pas.forEach((o, i) => { posun = Math.max(posun, Math.abs(o.position.z - z0[i])); }); } if (t - p > 25) dlouhe.push([+ladeni.hra.finale.cas.toFixed(2), Math.round(t - p)]); p = t; requestAnimationFrame(f); }; requestAnimationFrame(f); })()`);
+      const od = Date.now(); await this.vyhraj();
+      await dokud(`!document.getElementById('panel').hidden`, 56000);
+      await over('film doběhne sám', `!document.getElementById('panel').hidden`); console.log('   posun krajiny', await js('posun'), 'm, dlaždic', await js('pasu')); await over('krajina pod sedícím obrem stojí', 'pasu === 3 && posun < 0.01'); console.log('   trval', ((Date.now() - od) / 1000).toFixed(1), 's, snímky nad 25 ms [čas filmu, ms]:', JSON.stringify(await js('dlouhe')), 'z', await js('snimku'), '· rozlišení', await js('ladeni.pohled.kresli.getPixelRatio()'));
+    },
+    async konecOvladani() {
+      const F = 'ladeni.hra.finale', znovu = async () => { await js(`globalThis.ladeni = undefined; location.reload()`); await cekej(400); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); await cekej(300); await js(`document.querySelector('[data-postava=${POSTAVA}]').click()`); await cekej(300); await this.vyhraj(); };
+      const klik = async v => { await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); const [x, y] = await js(`(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('${v}').getBoundingClientRect())`); await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await cekej(60); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+      const vysledek = async co => { await cekej(200); await over(co + ' přeskočí na výsledek', `!document.getElementById('panel').hidden && document.getElementById('text').textContent === 'Čas 12:34, duch tě chytal 3×.'`); };
+      const stoji = async (co, ma) => { await cekej(80); const c = await js(F + '.cas'); await cekej(300); await over(co, `(${F}.cas === ${c}) === ${ma}`); };
+      await this.vyhraj(); await drz('KeyP', 50); await stoji('P film zastaví', true); await foto('96-pauza'); await drz('KeyP', 50); await stoji('druhé P pustí', false);
+      await js(`${F}.cas = 14.55`); await stoji('u stromu čeká na skok', true); await drz('Space', 50); await stoji('mezerník ho pustí', false); await over('a letí', `${F}.cas > 14.7 && ${F}.cas < 16`);
+      await drz('Escape', 50); await vysledek('Escape');
+      await znovu(); await js('pad.buttons[9].pressed = true'); await cekej(80); await js('pad.buttons[9].pressed = false'); await vysledek('Start');
+      await znovu(); await js(`document.body.dataset.ovladani = 'dotyk'`);
+      for (const [w, h, n] of [[1180, 820, 'ipad'], [844, 390, 'telefon']]) { await rozmer(w, h); for (const [t, z] of [[13.9, 'dlan'], [29, 'sedi'], [31.5, 'oslava'], [39, 'bazina']]) { await js(`${F}.cas = ${t}`); await cekej(250); await foto(`96-${n}-${z}`); } }
+      await klik('#preskoc'); await vysledek('tlačítko Přeskočit'); await foto('96-telefon-vysledek');
+    },
+    async konec(pulka = 0) { // závěrečný film: vynutí výhru a vyfotí každou část; druhou půlku konec2
+      const vyhraj = () => js(`(({ hra }) => { hra.krkavcice.kolo = 3; hra.runy.forEach(r => { r.zije = false; }); hra.konec = true; hra.udalosti.push('cil'); hra.cas = 754; hra.pady = 3; })(ladeni)`);
+      const { CASTI: C } = await import('../src/finale.js');
+      await mech(11, 1500); await vyhraj(); await cekej(300);
+      const na = async (t, n, ms = 220) => { await js(`ladeni.hra.finale.cas = ${t}`); await cekej(ms); await foto(`95-${POSTAVA}-${n}`); };
+      const zabery = [[0.9, '00-zlom'], [C.probuzeni + 0.5, '01-spirala'], [C.odfuk - 0.6, '02-oko'], [C.odfuk + 1.4, '03-nadech'], [C.odfuk + 2.7, '04-vydech'], [C.bazina - 0.5, '05-pryc'], [C.bazina + 1.1, '06-zblunk'], [C.skok - 0.6, '07-dlan'], [C.skok + 1.4, '08-let'], [C.skok + 3.4, '09-let2'], [C.dotek + 0.3, '10-dotek'],
+        [C.rozkvet + 1, '11-vlna'], [C.rozkvet + 2.6, '12-vlna2'], [C.sed - 0.4, '13-kvete'], [C.oslava - 0.6, '14-sedi'], [C.oslava + 1.2, '15-oslava'], [C.tecka - 0.8, '16-oslava2'], [C.tecka + 2, '17-dupe'], [C.tecka + 3.7, '18-kytka'], [C.mrk + 1, '19-oko'], [C.mrk + 1.28, '20-mrk']];
+      for (const [t, n] of zabery.filter(([t]) => (t >= C.rozkvet) === !!pulka)) await na(t, n);
+      if (!pulka) return;
+      await js(`ladeni.hra.finale.cas = 43.9`); await cekej(1200); await foto(`95-${POSTAVA}-21-vysledek`);
+      await over('na konci je výsledek', `!document.getElementById('panel').hidden && document.getElementById('text').textContent`);
+      console.log('  ', await js(`document.getElementById('text').textContent`));
+    },
+    konec2() { return this.konec(1); },
     async pauza() {
       const stoji = async co => { await cekej(60); const c = await js('ladeni.hra.obr.cas'); await cekej(400); await over(co + ': hra stojí', `!document.getElementById('pauza').hidden && ladeni.hra.obr.cas === ${c}`); };
       const bezi = async co => { await cekej(60); const c = await js('ladeni.hra.obr.cas'); await cekej(400); await over(co + ': hra běží', `document.getElementById('pauza').hidden && ladeni.hra.obr.cas > ${c}`); };
@@ -271,8 +320,9 @@ try {
         await dokud(`!ladeni.hra.runy[${kolo - 1}].zije`, 20000); await cekej(250); await f(kolo + '-runa');
       }
       await over('třetí runa ukončí hru', 'ladeni.hra.konec && !ladeni.hra.prohra');
-      for (const [n, s] of [['4-vitr', 1], ['4-odfuk', 1.9], ['5-odfuk', 3], ['6-poklop', 8]]) { await dokud(`performance.now() - tKonec > ${s * 1000}`, 9000); await f(n); }
-      await dokud(`!document.getElementById('panel').hidden`, 9000); await cekej(300); await f('7-konec');
+      await cekej(700); await f('4-zlom'); // zbytek filmu fotí scény konec a konec2
+      await dokud('ladeni.hra.finale.cas > 2.5', 6000); await f('5-probuzeni'); await over('na výhru naváže film', `document.body.classList.contains('film')`);
+      await drz('Escape', 50); await dokud(`!document.getElementById('panel').hidden`, 3000); await over('a po něm výsledek', `!document.getElementById('panel').hidden`); await cekej(300); await f('7-konec');
       console.log('souboj', await js('[ladeni.hra.cas.toFixed(0), "s, sily", ladeni.hra.sily, "pády", ladeni.hra.pady, "mimo záběr", JSON.stringify(mimo), "z", snimku].join(" ")')); console.log((await js('[...rady].join(" | ")')));
     },
   };

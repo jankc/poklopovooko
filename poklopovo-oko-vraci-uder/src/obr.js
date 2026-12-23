@@ -15,6 +15,7 @@ export const VYSKA_OBRA = 143;
 const PAZE = 34, PREDLOKTI = 32, KOST = 19, LYTKO = 0.62;
 const KYCEL_X = 13, KYCEL_Y = 42, KOTNIK_Y = 5.6;
 const TELO = [22, 35, 9], HLAVA = [17, 14.5, 14]; // poloviční rozměry trupu a hlavy
+const SED_Y = 9; // jak vysoko má kyčle, když sedí
 const RAMENO = [22, 60, 0], KRK = 71.5, TEMENO_V = 29.4;
 export const PEST = 2.6;          // půl výšky pěsti
 export const OKO = [0, 16, 18.6]; // odkud se oko dívá, v souřadnicích hlavy
@@ -200,6 +201,7 @@ export function vytvorObra() {
   // --- póza ------------------------------------------------------------------
   const obr = {
     koren, cast, plochy, pas, zada, temeno, dech, cas: 0, zdvih: 0, tras: 0, otoceni: 0, dopady: [],
+    klid: 0, sed: 0, stani: 0, // po výhře: 1 = stojí, 1 = sedí, kolik vteřin už nekráčí
     ruka: { mira: 0, bod: new Vector3() }, // mira 0 = visí stranou, 1 = pěst je nad `bod` (souřadnice trupu)
   };
 
@@ -227,7 +229,7 @@ export function vytvorObra() {
   }
 
   function noha(s, faze, trupY) {
-    const x = s === 'P' ? -KYCEL_X : KYCEL_X;
+    const x = (s === 'P' ? -1 : 1) * (KYCEL_X + 3 * obr.sed);
     let z, y = KOTNIK_Y;
     if (faze < OPORA) z = KROK_DELKA * (0.5 - faze / OPORA);
     else {
@@ -235,6 +237,7 @@ export function vytvorObra() {
       z = KROK_DELKA * (hladce(k) - 0.5);
       y += 4 * Math.sin(Math.PI * k);
     }
+    z = z * (1 - obr.klid) + 27 * obr.sed; y += (KOTNIK_Y - y) * obr.klid; // sedí s koleny před sebou
     const dy = trupY - y;
     const d = Math.min(2 * KOST - 0.01, Math.hypot(dy, z));
     const uhelStehna = Math.atan2(z, dy) + Math.acos(d / (2 * KOST)); // koleno jde dopředu
@@ -250,15 +253,15 @@ export function vytvorObra() {
 
   const pred = { P: 0, L: 0 };
   obr.poza = () => {
-    const f = obr.cas / KROK_DOBA;
+    const f = (obr.cas - obr.stani) / KROK_DOBA;
     const fP = (f + 0.25) % 1, fL = (f + 0.75) % 1;
     obr.dopady = [];
     if (fP < pred.P) obr.dopady.push('P');
     if (fL < pred.L) obr.dopady.push('L');
     pred.P = fP; pred.L = fL;
 
-    const vlna = Math.sin(2 * Math.PI * f);
-    const trupY = KYCEL_Y - 1.4 - 0.7 * Math.cos(4 * Math.PI * f);
+    const vlna = Math.sin(2 * Math.PI * f) * (1 - obr.klid);
+    const trupY = (KYCEL_Y - 1.4 - 0.7 * Math.cos(4 * Math.PI * f) * (1 - obr.klid)) * (1 - obr.sed) + SED_Y * obr.sed;
     cast.trup.position.set(vlna * 0.8, trupY, 0);
     cast.trup.rotation.set(0, vlna * 0.025, vlna * 0.015);
     noha('P', fP, trupY);
@@ -270,7 +273,7 @@ export function vytvorObra() {
     cast.predloktiP.rotation.z = -0.2 * z + 0.02 * vlna * (1 - z);
     // Dlaň zůstává vodorovná, i když se paže zvedá — jinak by z ní hrdina sjel.
     cast.dlanP.rotation.z = -cast.pazeP.rotation.z - cast.predloktiP.rotation.z;
-    levaRuka(-0.12 + 0.05 * vlna);
+    levaRuka(-0.12 + 0.05 * vlna - 0.75 * obr.sed);
     cast.hlava.rotation.set(0.015 * vlna, -1.25 * hladce(obr.otoceni), 0);
 
     cast.houpacka.rotation.z = 0.42 * Math.sin(obr.cas * 1.25);

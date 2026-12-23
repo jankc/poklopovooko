@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { sit, sum, spoj, kuzel, plynule, mix, mez } from './telo.js';
 import { nahoda, slej, obarvi } from './kulisy.js';
 import { model } from './postavy.js';
+import { rozkvete } from './latky.js';
 
 const DLAZDICE = 400, { sin, cos, PI, hypot, floor, abs } = Math;
 export const MLHA = 0x474f8c;
@@ -11,16 +12,19 @@ export const kStromu = STROM;
 
 /** Barva oblohy ve směru `smer`: nahoře noc, u obzoru mlha, u stromu života teplá záře. */
 const OBLOHA = `
+  uniform float den; // 0 = noc, 1 = svítání po rozkvětu
   vec3 obloha(vec3 s) {
     float v = s.y, k = pow(max(dot(normalize(vec3(s.x, 0., s.z)), vec3(${STROM.x.toFixed(3)}, 0., ${STROM.z.toFixed(3)})), 0.), 2.5);
     vec3 b = mix(vec3(.063, .078, .262), vec3(.014, .019, .092), smoothstep(.02, .75, v));
     b = mix(b, vec3(.24, .13, .36), exp(-max(v, 0.) * 5.) * .4);
-    return b + k * (vec3(1., .42, .22) * exp(-abs(v - .02) * 8.) * .6 + vec3(.55, .16, .38) * exp(-max(v, 0.) * 3.2) * .4);
+    b += k * (vec3(1., .42, .22) * exp(-abs(v - .02) * 8.) * .6 + vec3(.55, .16, .38) * exp(-max(v, 0.) * 3.2) * .4);
+    vec3 rano = mix(vec3(.92, .40, .24), vec3(.40, .17, .42), smoothstep(-.02, .26, v)); rano = mix(rano, vec3(.05, .09, .34), smoothstep(.18, .7, v));
+    return mix(b, rano + k * vec3(.5, .28, .08) * exp(-abs(v) * 5.), den);
   }`;
 
 function kopule() {
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { cas: { value: 0 } },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { cas: { value: 0 }, den: { value: 0 } },
     vertexShader: 'varying vec3 s; void main() { s = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec3 s; uniform float cas; ${OBLOHA}
       float h(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
@@ -30,10 +34,10 @@ function kopule() {
         vec3 m = normalize(vec3(.62, .42, -.66)); float u = distance(d, m);            // měsíc s krátery
         float kotouc = smoothstep(.103, .099, u), krater = .72 + .28 * n(d * 38.) - .22 * smoothstep(.55, .7, n(d * 21. + 4.));
         vec3 c = floor(d * 150.); float jas = h(c), t = length(fract(d * 150.) - .5);     // hvězdy
-        b += step(.9965, jas) * smoothstep(.42, .0, t) * (1.2 + sin(cas * 2. + jas * 9000.)) * smoothstep(.05, .35, d.y) * (1. - kotouc);
+        b += step(.9965, jas) * smoothstep(.42, .0, t) * (1.2 + sin(cas * 2. + jas * 9000.)) * smoothstep(.05, .35, d.y) * (1. - kotouc) * (1. - den);
         vec3 q = d / (abs(d.y) + .22); float o = n(vec3(q.xz * 1.6 + cas * .012, 1.)) * .55 + n(vec3(q.xz * 4. + cas * .02, 5.)) * .3 + n(vec3(q.xz * 9., 2.)) * .15;
         float mrak = smoothstep(.5, .78, o) * smoothstep(.0, .18, d.y) * (1. - kotouc * .5);
-        b += vec3(.5, .56, .85) * (.05 / (u * u * 7. + .12)) * .5;
+        kotouc *= 1. - den * .75; b += (1. - den) * vec3(.5, .56, .85) * (.05 / (u * u * 7. + .12)) * .5;
         b = mix(b, vec3(1.5, 1.42, 1.2) * krater, kotouc);
         b = mix(b, obloha(vec3(d.x, .1, d.z)) * 1.25 + vec3(.03, .04, .09) + vec3(.4, .42, .6) * exp(-u * 3.) * .35, mrak * .5);
         gl_FragColor = vec4(b, 1.);
@@ -67,7 +71,8 @@ export function postavKrajinu(scena) {
   }
   zem.setAttribute('color', new THREE.BufferAttribute(barvy, 3));
   zem.computeVertexNormals();
-  const latka = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const lambert = () => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const latka = lambert(), latkaZeme = rozkvete(lambert(), 'zem'), latkaStromu = rozkvete(lambert(), 'strom');
   const patra = (n, r, v, barva, svetla) => slej(Array.from({ length: n }, (_, i) => {
     const t = i / n;
     const kuz = new THREE.ConeGeometry(r * (1 - t * 0.72), v * 0.5, 14, 1, true), K = kuz.attributes.position;
@@ -86,8 +91,8 @@ export function postavKrajinu(scena) {
     [obarvi(new THREE.IcosahedronGeometry(1, 0).scale(1.3, 0.8, 1), 0x6a6888), 260, 20, 150, 0.5, 1.8],
   ];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  const vzory = DRUHY.map(([geo, pocet, od, sirka, vel, rozptyl]) => {
-    const s = new THREE.InstancedMesh(geo, latka, pocet);
+  const vzory = DRUHY.map(([geo, pocet, od, sirka, vel, rozptyl], druh) => {
+    const s = new THREE.InstancedMesh(geo, druh < 3 ? latkaStromu : latka, pocet);
     s.name = 'krajina';
     for (let i = 0; i < pocet; i++) {
       const x = (nahoda() < 0.5 ? -1 : 1) * (od + nahoda() ** 1.3 * sirka), z = (nahoda() - 0.5) * DLAZDICE, v = vel + nahoda() * rozptyl;
@@ -106,7 +111,7 @@ export function postavKrajinu(scena) {
       kopie.frustumCulled = false;
       pas.add(kopie);
     }
-    const z = new THREE.Mesh(zem, latka);
+    const z = new THREE.Mesh(zem, latkaZeme);
     z.receiveShadow = true;
     pas.add(z);
     scena.add(pas);
@@ -132,7 +137,7 @@ export function postavKrajinu(scena) {
     const zem = plynule(4.5, 1.5, y) * plynule(7, 13, hypot(x, z)), dal = plynule(12, 34, hypot(x, z)); // kraj pahorku splyne s mlhou
     return [mix(c[0] * s, mix(0.1, 0.066, dal), zem), mix(c[1] * s, mix(0.42, 0.08, dal), zem), mix(c[2] * s, mix(0.3, 0.26, dal), zem), 0];
   });
-  strom.add(new THREE.Mesh(geoStrom, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
+  strom.add(new THREE.Mesh(geoStrom, rozkvete(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), 'zivota')));
   const stuhy = [0, 1].map(i => {
     const body = Array.from({ length: 40 }, (_, k) => { const t = k / 39, u = t * 7 + i * PI, r = 13 + 16 * sin(t * PI); return new THREE.Vector3(cos(u) * r, 4 + t * 76, sin(u) * r); });
     const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(body), 160, 0.55, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.12, 0.95, 0.85), fog: false, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -161,11 +166,19 @@ export function postavKrajinu(scena) {
 
   // --- světlušky a pyl kolem hrdiny ---
   const K = 60, svetlusky = body(150, 0.42, () => new THREE.Vector3((nahoda() - 0.5) * K, (nahoda() - 0.5) * K, (nahoda() - 0.5) * K), i => i % 3 ? 0xffe08a : 0x7affd8, { opacity: 0.9 });
+  const lc = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), lg = lc.getContext('2d'), listek = new THREE.CanvasTexture(lc);
+  lg.fillStyle = '#fff'; lg.beginPath(); lg.ellipse(16, 16, 15, 8, 0.7, 0, 7); lg.fill();
+  const OKVET = 110, platky = body(520, 0.7, () => new THREE.Vector3((nahoda() - 0.5) * OKVET, (nahoda() - 0.5) * OKVET, (nahoda() - 0.5) * OKVET), i => [0xff8fae, 0xffd9d0, 0xffc04a][i % 3], { opacity: 0, blending: THREE.NormalBlending, map: listek }); // po rozkvětu nese vítr okvětní lístky
+  const startP = platky.geometry.attributes.position.array.slice();
+  scena.add(platky);
   const start = svetlusky.geometry.attributes.position.array.slice();
   scena.add(svetlusky);
 
   return {
-    strom, zare,
+    strom, zare, platky,
+    den: k => { nebe.material.uniforms.den.value = k; platky.material.opacity = 0.9 * k; },
+    /** Výška země ve světě, když obr ušel `chuze`. */
+    vyska: (x, z, chuze) => vyskaZeme(x, z + chuze + DLAZDICE / 2),
     aktualizuj(cas, chuze, kamera, stred) {
       nebe.position.copy(kamera.position);
       nebe.material.uniforms.cas.value = cas;
@@ -180,6 +193,11 @@ export function postavKrajinu(scena) {
         a.setXYZ(i, zbytek(start[o] + sin(cas * 0.6 + i) * 2, stred.x), zbytek(start[o + 1] + cas * 0.5 + sin(cas + i * 2) * 0.8, stred.y), zbytek(start[o + 2] - cas * 1.5, stred.z));
       }
       a.needsUpdate = true;
+      if (platky.material.opacity > 0) {
+        const p = platky.geometry.attributes.position, zb = (x, s) => s + ((x - s) % OKVET + OKVET * 1.5) % OKVET - OKVET / 2;
+        for (let i = 0; i < p.count; i++) { const o = i * 3; p.setXYZ(i, zb(startP[o] + cas * 3 + sin(cas * 0.9 + i) * 2, stred.x), zb(startP[o + 1] - cas * 1.8 + sin(cas * 1.4 + i * 2), stred.y), zb(startP[o + 2] + sin(cas * 0.7 + i) * 3, stred.z)); }
+        p.needsUpdate = true;
+      }
     },
   };
 }

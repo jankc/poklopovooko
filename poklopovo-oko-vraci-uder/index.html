@@ -64,7 +64,9 @@
   #dotyk [data-dotyk=skok] { right: calc(32px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 112px; height: 112px; font-size: 22px; }
   #dotyk [data-dotyk=sek] { right: calc(152px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 84px; height: 84px; }
   [data-ovladani=dotyk] #rada { width: max-content; max-width: min(34em, 100vw - 560px); }
-  .rozhled[data-ovladani=dotyk] #preskoc { display: block; position: fixed; right: 24px; top: 72px; margin: 0; font-size: 18px; }
+  .film #hud > :not(#rada) { display: none; }
+  .film:not(.skoc) #dotyk { display: none !important; }
+  :is(.rozhled, .film)[data-ovladani=dotyk] #preskoc { display: block; position: fixed; right: 24px; top: 72px; margin: 0; font-size: 18px; }
   #otoc { display: none; position: fixed; inset: 0; place-content: center; text-align: center; background: #101827f5; font-size: 24px; }
   @media (pointer: coarse) and (orientation: portrait) { #otoc { display: grid; } }
   #zoom { position: fixed; inset: 0 0 auto; padding: .5em; text-align: center; background: #c9342ae8; }

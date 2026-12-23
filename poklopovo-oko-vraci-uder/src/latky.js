@@ -99,3 +99,55 @@ export function pruhledZblizka(m) {
   m.customProgramCacheKey = () => klic + 'zblizka';
   return m;
 }
+
+/** Rozkvět na konci hry, společný všem materiálům: odkud a jak daleko doběhla vlna po zemi, kam až obrostl obr a jak září strom. */
+export const KVET = { kvetStred: { value: new THREE.Vector3() }, kvetR: { value: -99 }, kvetY: { value: -99 }, kvetS: { value: 0 } };
+const KVETE = {
+  zem: `float kvetD = distance(kvetP.xz, kvetStred.xz); kvetK = smoothstep(0., 30., kvetR - kvetD); kvetG = exp(-pow((kvetR - kvetD - 5.) / 7., 2.));
+    vec2 c = kvetP.xz * .5, id = floor(c); float r = kvetH(id); vec2 o = fract(c) - .5 - .5 * vec2(kvetH(id + 7.) - .5, kvetH(id + 3.) - .5);
+    float d = length(o) / (.72 + .28 * cos(5. * atan(o.y, o.x + 1e-4) + r * 9.)), louka = .5 + .25 * sin(kvetP.x * .06 + 2. * sin(kvetP.z * .043)) + .25 * sin(kvetP.z * .09 + kvetP.x * .03);
+    vec3 trava = mix(vec3(.05, .20, .05), vec3(.20, .36, .06), louka) * (.6 + 2. * dot(diffuseColor.rgb, vec3(.33)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(trava, mix(vec3(.9, .55, .1), kvetB(r) * .85, smoothstep(.05, .09, length(o))), step(.5, r) * smoothstep(.32, .24, d)), kvetK);`,
+  strom: `float kvetD = distance(kvetP.xz, kvetStred.xz); kvetK = smoothstep(4., 30., kvetR - kvetD); kvetG = .6 * exp(-pow((kvetR - kvetD - 5.) / 7., 2.));
+    vec3 jarni = kvetN < .3 ? vec3(.95, .38, .52) : kvetN < .42 ? vec3(.98, .84, .80) : kvetN < .52 ? vec3(.95, .62, .16) : mix(vec3(.16, .42, .12), vec3(.38, .58, .16), kvetN);
+    diffuseColor.rgb = mix(diffuseColor.rgb, jarni * (.12 + 3.2 * dot(diffuseColor.rgb, vec3(.33))), kvetK);`,
+  obr: `kvetK = smoothstep(0., 12., kvetY - kvetP.y + 5. * sin(kvetP.x * .31 + 1.) * sin(kvetP.z * .37 + kvetP.y * .2)); kvetG = .7 * exp(-pow((kvetY - kvetP.y - 4.) / 5., 2.));
+    kvetK *= 1. - .85 * smoothstep(.03, .09, diffuseColor.r - diffuseColor.g); // rty zůstanou fialové
+    float skvrna = .5 + .5 * sin(kvetP.y * .33 + 2. * sin(kvetP.x * .21) + kvetP.z * .15) * sin(kvetP.x * .27 + kvetP.z * .31 + 1.);
+    vec3 porost = mix(vec3(.05, .20, .05), vec3(.26, .40, .07), skvrna);
+    diffuseColor.rgb = mix(diffuseColor.rgb, porost * (.1 + 4.6 * dot(diffuseColor.rgb, vec3(.33))), (.3 + .45 * skvrna) * kvetK);`,
+  zivota: `float v = kvetP.y - kvetStred.y, list = step(vColor.r, vColor.g * .7) * step(24., v); kvetK = kvetS; float jas = .3 + .9 * dot(diffuseColor.rgb, vec3(.33));
+    float skvrna = sin(kvetP.x * .31 + 2. * sin(kvetP.y * .23)) * sin(kvetP.y * .37 + 2. * sin(kvetP.z * .29)) + .5 * sin(kvetP.x * .9 + kvetP.z * .7) * sin(kvetP.y * 1.1);
+    vec3 b = v < 14. ? vec3(.20, .40, .10) * jas : list > .5 ? mix(vec3(.85, .16, .34), vec3(1., .52, .56), smoothstep(-.5, .6, skvrna)) * (.25 + 1.5 * dot(diffuseColor.rgb, vec3(.33))) : diffuseColor.rgb * 1.15;
+    diffuseColor.rgb = mix(diffuseColor.rgb, b, kvetK);`,
+  kvet: '',
+};
+/** Přidá materiálu rozkvět druhu `druh`. Květy (kvet) z povrchu vyrostou, ostatní se přebarví. */
+export function rozkvete(m, druh) {
+  const puvodni = m.onBeforeCompile, klic = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, k) => {
+    puvodni.call(m, s, k);
+    Object.assign(s.uniforms, KVET);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 kvetP; varying float kvetN; uniform float kvetY;')
+      .replace('#include <project_vertex>', `vec4 kvetO = vec4(0., 0., 0., 1.);
+      #ifdef USE_INSTANCING
+        kvetO = instanceMatrix * kvetO;
+      #endif
+      kvetN = fract(sin(dot(kvetO.xz, vec2(12.99, 78.23))) * 43758.55);
+      ${druh === 'kvet' ? 'transformed *= smoothstep(0., 9., kvetY - (modelMatrix * kvetO).y - 6. * kvetN);' : ''}
+      kvetO = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        kvetO = instanceMatrix * kvetO;
+      #endif
+      kvetP = (modelMatrix * kvetO).xyz;
+      #include <project_vertex>`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 kvetP; varying float kvetN; uniform vec3 kvetStred; uniform float kvetR, kvetY, kvetS;
+      float kvetH(vec2 p) { return fract(sin(dot(mod(p, 97.), vec2(12.99, 78.23))) * 43758.55); }
+      vec3 kvetB(float r) { return r < .62 ? vec3(1., .85, .82) : r < .76 ? vec3(1., .42, .58) : r < .9 ? vec3(1., .74, .18) : vec3(.62, .45, 1.); }`)
+      .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>\nfloat kvetK = 0., kvetG = 0.; { ${KVETE[druh]} }`)
+      .replace('#include <opaque_fragment>', 'outgoingLight += kvetG * vec3(.75, 1.25, .55);\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => klic + 'kvet' + druh;
+  return m;
+}

@@ -2,7 +2,7 @@
 // co vypadá jako vršek, na tom se stojí, a co vrhá stín, to před okem opravdu chrání.
 import * as THREE from '../vendor/three.module.js';
 import { sit, sum, spoj, kvadr, kuzel, plynule, mix, mez, dily } from './telo.js';
-import { latka, pruhledZblizka } from './latky.js';
+import { latka, pruhledZblizka, rozkvete } from './latky.js';
 
 const { abs, max, min, hypot, sin, cos, PI, floor } = Math;
 export const nahoda = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(77);
@@ -161,6 +161,11 @@ function list() {
   g.computeVertexNormals();
   return g;
 }
+/** Květ s pěti okvětními lístky, kouká k +z. */
+export function kvet() {
+  const listky = Array.from({ length: 5 }, (_, i) => obarvi(new THREE.CircleGeometry(0.42, 7).scale(0.72, 1, 1).translate(0, 0.52, 0).rotateX(0.4).rotateZ(i * PI * 2 / 5), 0xffffff));
+  return slej([...listky, obarvi(new THREE.SphereGeometry(0.24, 8, 5).scale(1, 1, 0.6).translate(0, 0, 0.12), 0xffb020)]);
+}
 /** Trs: tenká ohnutá stébla dolů (−y) a od těla (+z). Normály má podle kůže, takže se srst osvětlí jako celek. */
 function trs(stebel, sirka, rozpeti, ohyb) {
   const poz = [], idx = [], barvy = [], norm = [];
@@ -185,7 +190,7 @@ const barvaListu = b => b.set([0x4fbf5a, 0x7fd35c, 0x2f9c62, 0xa6e06a][floor(nah
 /** Oblékne obra. Vrací, co se má hýbat; neviditelné kvádry pro stín pod hrdinou staví pohled.js. */
 export function oblekni(obr) {
   const latky = {
-    kuze: latka('srst', { meritko: 0.13, sila: 1.1 }), kamen: latka('kamen', { meritko: 0.2, sila: 0.9 }), kura: latka('kura', { meritko: 0.45 }), srst: latka('srst', { meritko: 0.3 }),
+    kuze: rozkvete(latka('srst', { meritko: 0.13, sila: 1.1 }), 'obr'), kamen: rozkvete(latka('kamen', { meritko: 0.2, sila: 0.9 }), 'obr'), kura: latka('kura', { meritko: 0.45 }), srst: latka('srst', { meritko: 0.3 }),
     kost: latka('kura', { meritko: 0.14, sila: 0.5, roughness: 0.45, okraj: 0.5 }), slama: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0x4a3208 }),
   };
   const pridej = (geo, mat, rodic, stin = true) => {
@@ -210,7 +215,9 @@ export function oblekni(obr) {
   const latkaTrs = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 });
   latkaTrs.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
   latkaTrs.customProgramCacheKey = () => 'trs';
-  const kuzeRuky = latka('srst', { meritko: 0.13, sila: 1.1, uhybej: true }), trsRuky = pruhledZblizka(Object.assign(latkaTrs.clone(), { onBeforeCompile: latkaTrs.onBeforeCompile, customProgramCacheKey: latkaTrs.customProgramCacheKey })); // clone() úpravy shaderu nekopíruje
+  rozkvete(latkaTrs, 'obr');
+  const geoKvet = kvet(), latkaKvetu = rozkvete(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, emissive: 0x2a1418 }), 'kvet'); // rozkvetou až na konci, do té doby mají nulovou velikost
+  const kuzeRuky = rozkvete(latka('srst', { meritko: 0.13, sila: 1.1, uhybej: true }), 'obr'), trsRuky = pruhledZblizka(Object.assign(latkaTrs.clone(), { onBeforeCompile: latkaTrs.onBeforeCompile, customProgramCacheKey: latkaTrs.customProgramCacheKey })); // clone() úpravy shaderu nekopíruje
   for (const D of dily(obr)) {
     const ruka = /^(paze|predlokti|dlan)L/.test(D.jmeno);
     const geo = sit(D.d, D.meze, D.krok, D.barva);
@@ -233,6 +240,15 @@ export function oblekni(obr) {
       kusy.push([M.clone(), barva.clone()]);
     }
     if (kusy.length) sada(geoTrs, ruka ? trsRuky : latkaTrs, D.cast, kusy).name = 'srst';
+    const kvety = [];
+    for (let i = 0; i < pocet * D.krok * D.krok * 0.11; i++) {
+      const j = floor(nahoda() * pocet);
+      N.fromArray(G, j * 3); V.fromArray(P, j * 3).addScaledVector(N, 0.35);
+      if (hlava && V.z > 8 && hypot(V.x / 1.1, V.y - 9) < 15) continue; // obličej zůstane volný
+      Q.setFromUnitVectors(Z.set(0, 0, 1), N);
+      kvety.push([M.compose(V, Q, S.setScalar(0.7 + 1.1 * nahoda() ** 2)).clone(), barva.set([0xe6d8cc, 0xff7fa6, 0xffc23a, 0xb08cff, 0xff9a8a][floor(nahoda() * 5)]).clone()]);
+    }
+    if (kvety.length) { const t = sada(geoKvet, latkaKvetu, D.cast, kvety); t.count = 1; t.name = 'kvety'; } // jeden (neviditelný) stačí, aby byly na kartě připravené
   }
 
   // --- zubatá ofina kolem temene: zakryje rovnou hranu. Nad obočím je krátká, ať hrdinovi nevisí do hlavy ---

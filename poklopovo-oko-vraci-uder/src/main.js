@@ -1,6 +1,7 @@
 import { vytvorHru, LADENI } from './hra.js';
 import { RYCHLOST, VYSKA_OBRA, MECH } from './obr.js';
 import { vytvorPohled } from './pohled.js';
+import { CASTI } from './finale.js';
 import { vytvorOvladani, osmSmeru } from './ovladani.js';
 import { Vector3 } from '../vendor/three.core.js';
 
@@ -47,6 +48,8 @@ function ton(od, po, doba, sila, tvar = 'sine') {
   o.connect(g).connect(hlasitost);
   o.start(t); o.stop(t + doba);
 }
+/** Melodie: [za kolik ms, výška]. */
+const noty = (n, doba, sila, tvar) => n.forEach(([t, f]) => setTimeout(() => ton(f, f, doba, sila, tvar), t));
 const ZVUKY = {
   dupP: () => { ton(85, 28, 0.9, 1); ton(140, 40, 0.25, 0.4, 'triangle'); },
   skok: () => ton(260, 480, 0.13, 0.18),
@@ -78,6 +81,16 @@ Object.assign(ZVUKY, {
   kostrci: () => ton(90, 260, 0.7, 0.3, 'square'),
   kamen: () => ton(240, 90, 0.35, 0.3, 'square'),
   dech: () => ton(160, 420, 1.4, 0.25, 'triangle'),
+  probuzeni: () => noty([[0, 262], [120, 330], [240, 392], [360, 523]], 1.6, 0.12),
+  nadech: () => { ton(70, 260, 2, 0.4, 'triangle'); ton(300, 900, 2, 0.06, 'sawtooth'); },
+  vydech: () => { ton(320, 50, 1.8, 0.6, 'triangle'); ton(1100, 160, 1.4, 0.12, 'sawtooth'); ZVUKY.dupP(); setTimeout(() => ton(1500, 300, 1.8, 0.12), 250); },
+  zblunk: () => { ton(420, 70, 0.35, 0.5); [300, 480, 700].forEach((t, i) => setTimeout(() => ton(180 + i * 60, 420 + i * 80, 0.12, 0.2), t)); },
+  odlet: () => { ZVUKY.skok(); ton(300, 900, 2.5, 0.1); },
+  dotek: () => noty([523, 659, 784, 1047, 1319, 1568, 2093].map((f, i) => [i * 70, f]), 1.2, 0.12),
+  rozkvet: () => noty([[0, 131], [0, 196], [700, 262], [1400, 330], [2100, 392], [2800, 523], [3500, 659], [4200, 784]], 3.2, 0.14),
+  oslava: () => noty([392, 523, 659, 784, 0, 659, 784, 1047, 880, 1047, 880, 698, 784, 0, 659, 523, 587, 659, 698, 587, 659, 784, 1047, 1047].flatMap((f, i) => f ? [[i * 190, f], ...(i % 4 ? [] : [[i * 190, f / 4]])] : []), 0.35, 0.16, 'triangle'),
+  zlost: () => ton(160, 60, 0.2, 0.4, 'square'),
+  mrk: () => noty([[0, 1568], [90, 2093]], 0.6, 0.14),
 });
 
 // --- texty -------------------------------------------------------------------
@@ -120,6 +133,11 @@ function radaBoj() {
   if (stav === 'pest' || (utok === 'pest' && stav === 'kouzli')) return 'Poklop buší pěstí! Jakmile stín zčervená, uteč z něj.';
   return kolo === 1 ? 'Dokud má štít, meč na ni nestačí. Počkej, až po tobě hodí kouli.' : 'Rozsekni kostrče a čekej na kouli.';
 }
+function radaKonec() {
+  const { cas, cekaNaSkok } = hra.finale;
+  return cas < CASTI.odfuk ? 'Kouzlo je pryč! Poklop se probouzí. ({preskoc})' : cas < CASTI.bazina ? 'A teď pryč s Krkavčicí!'
+    : cekaNaSkok ? 'Poslední skok! Zmáčkni {skok}.' : cas > CASTI.tecka + 1.4 && cas < CASTI.mrk ? '„Tohle si ještě vypijete!“' : '';
+}
 const rozhledy = new Set([MECH.opasek, MECH.zada, MECH.rameno]); // každý jen poprvé
 let mistoDo = 0, hypnozaDo = 0, doluDo = 0;
 function texty(ted) {
@@ -127,13 +145,14 @@ function texty(ted) {
     ZVUKY[u]?.();
     if (u === 'mech') { $('misto').textContent = hra.napis; mistoDo = ted + 1800; if (rozhledy.delete(hra.mech)) pohled.rozhled(8); }
     if (u === 'krkavcice') { $('misto').textContent = 'Krkavčice'; mistoDo = ted + 2600; }
-    if (u === 'cil' || u === 'prohra') setTimeout(konec, u === 'cil' ? 9000 : 5000);
+    if (u === 'hotovo') konec();
+    if (u === 'prohra') setTimeout(konec, 5000);
     if (u === 'hypnoza') hypnozaDo = ted + 1600;
     if (u === 'dolu') doluDo = ted + 4000;
   }
   $('misto').style.opacity = ted < mistoDo ? 1 : 0;
   const nazvy = NAZVY[document.body.dataset.ovladani];
-  const rada = (hra.konec ? (hra.prohra ? '' : 'Kouzlo je pryč! Poklop se probudil a Krkavčici odfoukl.') : pohled.rozhlizi ? 'Poklop jde rozšlápnout strom života. Zastav ho včas! ({preskoc})'
+  const rada = (hra.konec ? (hra.prohra ? '' : radaKonec()) : pohled.rozhlizi ? 'Poklop jde rozšlápnout strom života. Zastav ho včas! ({preskoc})'
     : ted < doluDo ? 'Duch už neměl sílu a udržel tě až o kus níž.'
     : ted < hypnozaDo ? 'Oko tě zhypnotizovalo!' : hra.mech === MECH.temeno ? radaBoj() : hra.h.stav === 'duch' ? 'Mám tě!'
     : hra.mech === MECH.tlama ? radaTlama()
@@ -153,6 +172,8 @@ function texty(ted) {
 }
 const cas = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+/** Od poslední runy do výsledku běží závěrečný film. */
+const film = () => bezi && hra.finale.bezi;
 function konec() {
   bezi = false;
   document.body.classList.remove('hraje');
@@ -202,7 +223,7 @@ oznac(postava);
 const volby = [...document.querySelectorAll('#pauza button, #pauza a')];
 let packaY = 0;
 function pozastav() {
-  if (!bezi || hra.konec || !$('pauza').hidden) return;
+  if (!bezi || (hra.konec && !film()) || !$('pauza').hidden) return;
   $('pauza').hidden = false;
   zvuk?.suspend();
   volby[0].focus();
@@ -235,15 +256,17 @@ function snimek(ted) {
   const v = vstup();
   if (!$('pauza').hidden) { pauzaKrok(v); return requestAnimationFrame(snimek); }
   packaY = v.y;
-  if (v.pauza || (v.preskoc && !pohled.rozhlizi)) pozastav();
-  else if (v.preskoc && bezi) pohled.preskoc();
+  if (v.pauza || (v.preskoc && !pohled.rozhlizi && !film())) pozastav();
+  else if (v.preskoc && bezi) film() ? hra.finale.preskoc() : pohled.preskoc();
   if (!$('pauza').hidden) return requestAnimationFrame(snimek);
   if (!$('vyber').hidden && Math.abs(v.x) > 0.5) oznac(v.x < 0 ? 'luke' : 'anabeth');
   if (v.potvrd && !$('panel').hidden) (hra.konec ? $('start') : tlacitko(postava)).click(); // až po přeskočení, jinak by Start přeskočil i úvod, který právě pustil
   document.body.classList.toggle('rozhled', bezi && pohled.rozhlizi);
+  document.body.classList.toggle('film', film());
+  document.body.classList.toggle('skoc', hra.finale.cekaNaSkok);
   const hraje = bezi && !hra.konec && !pohled.rozhlizi, casPred = hra.cas;
   hra.rozhled = pohled.rozhlizi;
-  hra.krok(dt, hraje ? v : stoji);
+  hra.krok(dt, hraje || film() ? v : stoji);
   if (!hraje) hra.cas = casPred; // při rozhledu a v menu čas neběží
   texty(ted);
   pohled.snimek(dt);

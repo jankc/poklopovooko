@@ -10,6 +10,7 @@ import { oblekni } from './kulisy.js';
 import { postavKrajinu, MLHA, kStromu } from './krajina.js';
 import { luke, anabeth, duch as novyDuch, kostrc, krkavcice, oko as noveOko } from './postavy.js';
 import { BOJ } from './boj.js';
+import { vytvorKonec, MLHA_RANO } from './konec.js';
 import { sit, sum } from './telo.js';
 
 const SVETLO = { nebe: 1.15, mesic: 2.7, zapad: 0.85, tma: 0.38 }; // tma = kolik zbude, když svítí oko
@@ -194,8 +195,7 @@ export function vytvorPohled(platno, hra) {
   const lezlOd = new THREE.Vector3();
   const svetylko = new THREE.PointLight(0xffe2b0, 0, 7, 1.2); // pod římsou by hrdina ve stínu listí zanikla
   scena.add(svetylko);
-  const ODFUK = 4.2; // tak dlouho kamera na konci kouká za Krkavčicí, než ukáže celého obra
-  let divej = null, vicka = 0.6, otres = 0, faze = 0, duchVelikost = 0, konecCas = -ODFUK, cas = 0, rozhledCas = 0, rozhledDoba = 0, rozhledMira = 0;
+  let divej = null, vicka = 0.6, otres = 0, faze = 0, duchVelikost = 0, konecCas = 0, cas = 0, rozhledCas = 0, rozhledDoba = 0, rozhledMira = 0;
   const ODJEZD = 1.8, NAVRAT = 1.2; // jak dlouho kamera odjíždí na rozhled a vrací se
   const ZABER = new THREE.Vector3(-105, 128, -190), ZABER_CIL = new THREE.Vector3(-48, 78, 60), pohledNa = new THREE.Vector3();
   const osa = new THREE.Vector3(), sluncePosun = new THREE.Vector3(-33, 72, -60), matice = new THREE.Matrix4(), barva = new THREE.Color();
@@ -232,24 +232,15 @@ export function vytvorPohled(platno, hra) {
   }
 
   // Krkavčice: postoj podle toho, co zrovna dělá. Po výhře ji Poklop odfoukne.
-  const smerTemene = new THREE.Matrix3(), hrdinaTam = new THREE.Vector3(), vitr = new THREE.Vector3(), odfuk = new THREE.Vector3();
-  let bojMira = 0, uvodMira = 0, fuk = 0;
+  const smerTemene = new THREE.Matrix3(), hrdinaTam = new THREE.Vector3(), vitr = new THREE.Vector3();
+  let bojMira = 0, uvodMira = 0;
   function carodejka(dt) {
     const { stav, cas: kdy, utok, poz } = boj, { g, ruce: kr, nohy: kn, hlava: kh, trup: kt } = krk, k = 1 - Math.exp(-9 * dt);
     const dole = stav === 'omracena', vyhra = hra.konec && !hra.prohra;
     temeno.worldToLocal(hrdinaTam.copy(h.poz));
-    if (vyhra) { // nejdřív se zapotácí, pak letí pryč od kamery, až z ní zbude jiskra
-      fuk += dt;
-      if (fuk < 1.3) { vitr.copy(posun).setY(0).normalize().negate().applyAxisAngle(svisle, 0.35).setY(0.42).transformDirection(matice.copy(temeno.matrixWorld).invert()); odfuk.copy(poz); odfuk.y += Math.min(1, fuk) * 1.5; }
-      else odfuk.addScaledVector(vitr, Math.min(40, 9 + 14 * (fuk - 1.3)) * dt);
-      g.position.copy(odfuk);
-      g.rotation.x = fuk < 1.3 ? 0.25 * Math.sin(cas * 25) : g.rotation.x + 9 * dt;
-      g.visible = fuk < 4.6;
-      if (fuk > 0.5 && fuk < 4.4) for (let i = 0; i < 2; i++) { // Poklopův dech
-        const p = prach[dalsi++ % prach.length];
-        p.vek = 0.9; p.maly = 0.16; p.smer.copy(vitr).transformDirection(temeno.matrixWorld).multiplyScalar(6);
-        p.t.position.copy(temeno.localToWorld(pom.copy(odfuk).addScaledVector(vitr, -7 + 4 * Math.random()))).add(osa.set(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).multiplyScalar(6));
-      }
+    if (vyhra) { // zapotácí se, zbytek dohraje konec.js
+      g.position.copy(poz); g.position.y += 1.5 * hra.finale.mezi(0, 1.6);
+      g.rotation.x = 0.25 * Math.sin(cas * 25);
     } else {
       g.position.copy(poz); if (!dole) g.position.y += Math.sin(cas * 2.1) * 0.22;
       const smer = Math.atan2(hrdinaTam.x - poz.x, hrdinaTam.z - poz.z), o = Math.atan2(Math.sin(smer - g.rotation.y), Math.cos(smer - g.rotation.y));
@@ -279,6 +270,11 @@ export function vytvorPohled(platno, hra) {
     if (vlna.visible) { vlna.position.set(vl.poz.x, 0, vl.poz.z); vlna.scale.set(vl.r, 1.1, vl.r); vlna.material.opacity = 0.8 * Math.min(1, (BOJ.vlna.dosah - vl.r) / 8); }
   }
 
+  const film = vytvorKonec({ scena, hra, krajina, krk, postavy, duch, kostrci, zrak, klidne, latky }), noc = new THREE.Color(MLHA), rano = { nebe: new THREE.Color(0xffe0d0), zem: new THREE.Color(0x7a8a5a), slunce: new THREE.Color(0xffe2b8) }, zVecera = { nebe: nebe.color.clone(), zem: nebe.groundColor.clone(), slunce: slunce.color.clone() };
+  let stin = 46;
+  // Shadery konce se přeloží už při načtení, jinak by se film v nejhezčí chvíli zasekl.
+  kresli.setRenderTarget(skladba.renderTarget1); kresli.compile(scena, kamera); kresli.setRenderTarget(null);
+
   return {
     kamera, posun, vyber, hraje: () => (menu ? '' : vybrana),
     /** Konec menu: zůstane jen vybraná postava a kamera se vrátí za ni. */
@@ -292,6 +288,8 @@ export function vytvorPohled(platno, hra) {
     get rozhlizi() { return rozhledCas < rozhledDoba; },
 
     snimek(dt) {
+      const vyhra = hra.finale.bezi;
+      if (vyhra) dt *= film.tempo;
       cas += dt;
       pomalu = Math.max(0, pomalu + (dt > 0.024 ? dt : -2 * dt));
       if (pomalu > 2 && ostrost > 0.6) { ostrost *= 0.8; pomalu = 0; kresli.setPixelRatio(ostrost); skladba.setPixelRatio(ostrost); velikost(); scena.traverse(o => { if (o.name === 'srst') o.count = Math.ceil(o.count * 0.7); }); }
@@ -310,7 +308,7 @@ export function vytvorPohled(platno, hra) {
         p.t.visible = p.vek < 1.6;
         if (!p.t.visible) continue;
         p.t.position.addScaledVector(p.smer, 11 * Math.exp(-2.2 * p.vek) * dt);
-        p.t.position.z -= RYCHLOST * dt;
+        p.t.position.z -= RYCHLOST * (1 - obr.klid) * dt;
         p.t.scale.setScalar((7 + p.vek * 11) * p.maly);
         p.t.material.opacity = 0.5 * (1 - p.vek / 1.6);
       }
@@ -324,7 +322,7 @@ export function vytvorPohled(platno, hra) {
       ohni();
       if (hra.udalosti.includes('prulez')) rozsyp(h.poz, listi); // prostrčil se listím
       for (const { k, g, nohy: kn, ruce: kr } of kostrci) {
-        if (g.visible && !k.zije) rozsyp(g.getWorldPosition(pom), kost);
+        if (g.visible && !k.zije && !vyhra) rozsyp(g.getWorldPosition(pom), kost);
         g.visible = k.zije;
         const s = Math.sin(cas * 9 + k.kde);
         g.position.copy(k.poz); g.position.y += Math.abs(s) * 0.22;
@@ -365,7 +363,7 @@ export function vytvorPohled(platno, hra) {
         u.t.position.addScaledVector(u.rych, dt);
         u.t.rotation.x += 9 * dt; u.t.rotation.z += 7 * dt;
       }
-      const miri = hra.ruka.stav === 'miri' || hra.ruka.stav === 'pada';
+      const miri = !vyhra && (hra.ruka.stav === 'miri' || hra.ruka.stav === 'pada');
       terc.visible = miri;
       if (miri) {
         const { ruka: { zamek, sirka } } = LADENI, { kde: { pul, m }, x, z } = hra.ruka;
@@ -426,14 +424,14 @@ export function vytvorPohled(platno, hra) {
       pom.z = Math.max(pom.z, 2.7 * Math.hypot(pom.x, pom.y), 0.1); // jinak by se duhovka schovala pod víčko
       oko.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), pom.normalize()), 1 - Math.exp(-4 * dt));
 
-      const { stav: okoStav, cas: okoCas } = hra.oko;
+      const { stav: okoStav, cas: okoCas } = vyhra ? { stav: 'klid', cas: 0 } : hra.oko;
       const sviti = okoStav !== 'klid';
       zrak.duha.emissive.set(okoStav === 'diva' ? 0xff6a3a : 0xffd070);
       zrak.duha.emissiveIntensity += ((okoStav === 'diva' ? 2.6 : sviti ? 1.5 : 0.35) - zrak.duha.emissiveIntensity) * (1 - Math.exp(-8 * dt));
       zrak.iris.rotation.z -= dt * (okoStav === 'diva' ? 3 : 0.25); // spirála se roztočí, když hypnotizuje
       // Víčka: v klidu ospalá, při hledání se otevřou. Občas mrkne, ale nikdy, když se dívá.
-      const mrk = !sviti && cas % 5.3 < 0.16;
-      vicka += ((mrk ? 0.04 : hra.konec ? 0.42 : okoStav === 'diva' ? 1 : hra.mech === MECH.tlama ? (sviti ? 0.4 : 0.03) : sviti ? 0.85 : 0.62) - vicka) * (1 - Math.exp(-(mrk ? 40 : 9) * dt));
+      const mrk = !sviti && !vyhra && cas % 5.3 < 0.16;
+      vicka += ((mrk ? 0.04 : vyhra ? film.vicka : hra.konec ? 0.42 : okoStav === 'diva' ? 1 : hra.mech === MECH.tlama ? (sviti ? 0.4 : 0.03) : sviti ? 0.85 : 0.62) - vicka) * (1 - Math.exp(-(mrk || film.vicka < 0.1 ? 40 : 9) * dt));
       zrak.horni.rotation.x = -1.25 * vicka + 0.12; zrak.dolni.rotation.x = 1.15 * vicka - 0.05;
       kuzel.visible = sviti && hra.oko.kde === 'paze'; // na zubech je hrdina hned pod okem
       if (sviti) {
@@ -454,10 +452,12 @@ export function vytvorPohled(platno, hra) {
       const zblizka = sviti && hra.oko.kde === 'tvar'; // na žlutých zubech musí být stín vidět už při otevírání
       zar.intensity += ((okoStav === 'diva' ? 7 : zblizka ? 6.5 : sviti ? 4 : 0) - zar.intensity) * zmena;
       zar.shadow.autoUpdate = sviti;
+      const den = film.den;
       const jas = zblizka ? 0.08 : sviti ? SVETLO.tma : 1;
-      slunce.intensity += (SVETLO.mesic * jas - slunce.intensity) * zmena;
-      zapad.intensity += (SVETLO.zapad * jas - zapad.intensity) * zmena;
-      nebe.intensity += (SVETLO.nebe * (zblizka ? 0.3 : sviti ? 0.6 : 1) - nebe.intensity) * zmena;
+      slunce.intensity += (SVETLO.mesic * jas * (1 + 0.1 * den) - slunce.intensity) * zmena;
+      zapad.intensity += (SVETLO.zapad * jas * (1 + den) - zapad.intensity) * zmena;
+      nebe.intensity += (SVETLO.nebe * (zblizka ? 0.3 : sviti ? 0.6 : 1 - 0.1 * den) - nebe.intensity) * zmena;
+      if (vyhra) { scena.fog.color.lerpColors(noc, MLHA_RANO, den); scena.fog.near = 45 + 75 * den; scena.fog.far = 560 + 640 * den; nebe.color.lerpColors(zVecera.nebe, rano.nebe, den); nebe.groundColor.lerpColors(zVecera.zem, rano.zem, den); slunce.color.lerpColors(zVecera.slunce, rano.slunce, den); }
       // Kruh pod nohama říká totéž: zelený = schovaný, červený = oko tě vidí.
       kruh.material.color.set(!sviti ? 0x0b1018 : hra.oko.vidi ? 0xff3018 : 0x6dff6a);
       kruh.material.opacity = sviti ? 0.9 : 0.45;
@@ -465,11 +465,9 @@ export function vytvorPohled(platno, hra) {
 
       // kamera
       const mekce = 1 - Math.exp(-(h.stav === 'duch' ? 3 : 7) * dt);
-      if (hra.prohra) konecCas = Math.max(0, konecCas); // odfouknutí patří jen k výhře
-      if (hra.konec) {
+      if (hra.prohra) {
         // Odměna nahoře: kamera odletí a ukáže celého obra.
         konecCas += dt;
-        if (konecCas < 0) cil.lerp(temeno.localToWorld(pom.copy(fuk < 1.3 ? boj.poz : odfuk)).setY(pom.y + 2), 1 - Math.exp(-3 * dt)); // napřed kouká za Krkavčicí
         const k = Math.max(0, Math.min(1, konecCas / 6)), s = k * k * (3 - 2 * k), u = -1.15 + Math.max(0, konecCas) * 0.05;
         pom.set(Math.sin(u) * 205, 30, Math.cos(u) * 205);
         posun.lerp(pom, s * 0.05);
@@ -507,6 +505,13 @@ export function vytvorPohled(platno, hra) {
         pohledNa.lerp(ZABER_CIL, s);
       }
       if (menu) { kamera.position.copy(pom.copy(posun).setY(0).normalize()).multiplyScalar(4.6).add(h.poz); kamera.position.y += 1.5; pohledNa.copy(h.poz); pohledNa.y += 1; }
+      if (vyhra) { film.snimek(cas); ustaRam.visible = false; }
+      if (vyhra && film.zaber) {
+        kamera.position.copy(film.zaber.z); cil.copy(pohledNa.copy(film.zaber.na)); posun.subVectors(kamera.position, cil);
+        kruh.visible = false; svetylko.intensity = 0;
+        if (!klidne) kamera.position.y += Math.sin(cas * 38) * 0.6 * otres;
+      }
+      if (stin !== (vyhra ? film.stin : 46)) { stin = vyhra ? film.stin : 46; Object.assign(slunce.shadow.camera, { left: -stin, right: stin, top: stin, bottom: -stin, far: 200 + 4 * stin }).updateProjectionMatrix(); }
       if (divej) { const u = divej[2] ? h.poz : pom.set(0, 0, 0); kamera.position.set(...divej[0]).add(u); pohledNa.set(...divej[1]).add(u); }
       kamera.lookAt(pohledNa);
 
@@ -514,14 +519,15 @@ export function vytvorPohled(platno, hra) {
       pom.copy(posun).setY(0).normalize().multiplyScalar(66).applyAxisAngle(svisle, -0.45).setY(72);
       sluncePosun.lerp(pom, 1 - Math.exp(-0.8 * dt));
       slunce.target.position.copy(cil);
-      slunce.position.copy(cil).add(sluncePosun);
-      krajina.aktualizuj(cas, obr.cas * RYCHLOST, kamera, cil);
+      if (vyhra && film.zaber) sluncePosun.copy(pom); // ve filmu se stříhá, slunce nesmí dojíždět
+      slunce.position.copy(cil).addScaledVector(sluncePosun, Math.max(1, stin / 60));
+      krajina.aktualizuj(cas, (obr.cas - obr.stani) * RYCHLOST, kamera, cil);
       skladba.render(dt);
     },
     /** Pevný záběr na focení: [odkud, kam, vůči hrdinovi], nebo null. */
     foto(z) { divej = z; },
     kresli, scena, kamera,
     /** Kamera skočí rovnou k hrdinovi (ladění). */
-    znovu() { cil.copy(h.poz); hra.posunKamery(posun); konecCas = -ODFUK; },
+    znovu() { cil.copy(h.poz); hra.posunKamery(posun); konecCas = 0; },
   };
 }

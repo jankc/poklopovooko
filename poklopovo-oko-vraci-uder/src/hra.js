@@ -3,6 +3,7 @@
 import { Vector3, Matrix4 } from '../vendor/three.core.js';
 import { vytvorObra, PEST, OKO, MECH } from './obr.js';
 import { vytvorBoj } from './boj.js';
+import { vytvorFinale } from './finale.js';
 
 export const LADENI = {
   beh: 6.5, plachteni: 9, lezeni: 4.4, prulez: 5, vytah: 0.42, // průlezem leze o něco rychleji, pak se vytáhne na římsu
@@ -505,8 +506,10 @@ export function vytvorHru() {
     hra.trasa = kde;
   }
 
+  hra.finale = vytvorFinale(hra);
   hra.krok = (dt, vstup) => {
     hra.udalosti.length = 0;
+    if (hra.konec && !hra.prohra) { hra.finale.krok(dt, vstup.skok); obr.cas += dt; return obr.poza(); }
     const kusu = Math.max(1, Math.ceil(dt * 60 - 0.01));
     for (let i = 0; i < kusu; i++) {
       podkrok(dt / kusu, i ? { ...vstup, skok: false, sek: false } : vstup);
