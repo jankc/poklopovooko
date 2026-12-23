@@ -185,6 +185,10 @@ try {
       await klavesa('keyDown', 'KeyW'); await js(`ladeni.hra.naMech(1); ladeni.pohled.znovu(); ladeni.pohled.rozhled(8)`); const od = Date.now();
       await cekej(4000); await foto('03-rozhled'); await dokud('!ladeni.pohled.rozhlizi'); await klavesa('keyUp', 'KeyW'); console.log('rozhled uprostřed hry trval', ((Date.now() - od) / 1000).toFixed(1), 's');
       await mech(1); await foto('03-koleno');
+      // Skok na druhé koleno, když je níž. Pak stoj na plošině vedle nohy.
+      await postav('kolenoP', 0, 11, 0, -9); await dokud(`(({ kolenoL: l, kolenoP: p }) => l.position.y < p.position.y - 2 && l.position.z < p.position.z - 3)(ladeni.hra.obr.cast)`); await foto('03-skok-pred');
+      await klavesa('keyDown', 'KeyA'); await klavesa('keyDown', 'Space'); await cekej(600); await foto('03-skok'); await cekej(500); await klavesa('keyUp', 'KeyA'); await klavesa('keyUp', 'Space'); await dokud(`ladeni.hra.h.stav === 'zem'`); console.log('po skoku', await stav()); await foto('03-skok-po');
+      await postav('kolenoL', 0, -9.5, 0, 2); await cekej(900); await foto('03-plosina'); console.log('na plošině', await stav());
       await postav('kolenoL', 0, 0, 0, -9); await cekej(300); await klavesa('keyDown', 'KeyW'); await cekej(2300); await foto('04-stehno-kameni'); await klavesa('keyUp', 'KeyW');
     },
     async pas() {

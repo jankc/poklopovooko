@@ -18,7 +18,7 @@ export const LADENI = {
   // Stín hrdinu sleduje do `zamek`, pak se zastaví a do `miri` je čas utéct.
   ruka: { klid: 1.6, zamek: 0.9, miri: 2.1, pada: 0.16, lezi: 0.6, sirka: 3.3 },
   kamen: { prvni: 0.6, kazdych: 1.5, rychlost: 9, polomer: 0.8, srazi: 0.5 },
-  duch: { sily: 3, nese: 0.35 },  // kolikrát chytí, než je potřeba nový mech, a jak dlouho v jednom skoku nese
+  duch: { sily: 5, nese: 0.35 },  // kolikrát chytí, než je potřeba nový mech, a jak dlouho v jednom skoku nese
   zachrana: 15,                   // kolik metrů volného pádu, než duch zasáhne
 };
 const R = 0.4, VYSKA = 1.7, SVISLE = new Vector3(0, 1, 0);
@@ -77,7 +77,9 @@ export function vytvorHru() {
   // Vytlačí hrdinu z těles. Ze šikmé podlahy jen svisle, jinak by po ní klouzal.
   function srazky() {
     let zem = null;
-    for (let kolo = 0; kolo < 2; kolo++) for (const p of pevne) if (!p.pryc) for (const vy of [R, VYSKA - R]) {
+    // V prvním kole jen podlahy: hrdina je kousek zabořený, a na švu dvou stejně vysokých říms by ho
+    // bok té druhé zastavil jako zeď.
+    for (let kolo = 0; kolo < 3; kolo++) for (const p of pevne) if (!p.pryc) for (const vy of [R, VYSKA - R]) {
       a.copy(h.poz); a.y += vy;
       a.applyMatrix4(p.inv);
       b.set(Math.max(-p.pul.x, Math.min(p.pul.x, a.x)),
@@ -97,7 +99,7 @@ export function vytvorHru() {
       if (n.y > 0.6) {
         h.poz.y += hloubka / n.y;
         if (h.rych.y < 2) zem = p; // opření o nakloněnou zeď dá nepatrnou rychlost vzhůru
-      } else {
+      } else if (kolo) {
         h.poz.addScaledVector(n, hloubka);
         const v = h.rych.dot(n);
         if (v < 0) h.rych.addScaledVector(n, -v);

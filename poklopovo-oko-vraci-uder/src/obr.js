@@ -116,8 +116,10 @@ export function vytvorObra() {
   liana('holenP', -3.6, -13.6, -5.8, -5.15, ['kolenoP', -2, 0, -11.6, [-3.8, -11.5], 6.4]);
   // Kolena: římsy jsou hluboké, stehno nad nimi zametá.
   const kolenoMech = mech('koleno', [-2, 0, -11], 'Koleno');
-  rimsa('kolenoP', 'mech', -7, 10.7, 0, -14, -4.5, kolenoMech);
-  rimsa('kolenoL', 'rimsa', -10.7, 7, 0, -14, -4.5);
+  rimsa('kolenoP', 'mech', -7, 12, 0, -14, -4.5, kolenoMech);
+  rimsa('kolenoL', 'rimsa', -12, 7, 0, -14, -4.5);
+  // Plošina vedle nohy: bez ní hrdina při skoku z pravého kolena propadl mezi římsou a nohou.
+  rimsa('kolenoL', 'rimsa', -12, -7, 0, -5, 6.5);
   // Stehno: širokou liánou padá kamení.
   liana('stehnoL', 0, -17.6, -2.2, -6.15, ['trup', 14.6, 2, -11.4, [13, -9.8], 4.4], { sirka: 3.6, kameny: true });
 

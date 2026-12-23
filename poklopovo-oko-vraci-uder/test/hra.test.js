@@ -128,11 +128,11 @@ test('kamera jde s hrdinou: po žádném úseku nezůstane na druhé straně tě
   assert.ok(nej.d < 1, `kamera uvnitř těla o ${nej.d.toFixed(1)} m: ${nej.kde}`);
 });
 
-test('duch chytí třikrát, pak hrdinu udrží až o mech níž, a nový mech mu sílu přidá', () => {
+test('duch chytí pětkrát, pak hrdinu udrží až o mech níž, a nový mech mu sílu přidá', () => {
   const hra = vytvorHru(), b = bot(hra);
   hra.naMech(2);
   const spadni = () => { const p = hra.pady; hra.h.stav = 'vzduch'; hra.h.na = null; hra.h.poz.y += 1; hra.h.opora = hra.h.poz.y + 99; b.krok(); assert.equal(hra.pady, p + 1); b.cekejNaZem(); };
-  for (const sily of [2, 1, 0]) { spadni(); assert.deepEqual([hra.mech, hra.sily], [2, sily]); }
+  for (const sily of [4, 3, 2, 1, 0]) { spadni(); assert.deepEqual([hra.mech, hra.sily], [2, sily]); }
   for (const stav of [[1, 1], [1, 0], [0, 1], [0, 1]]) { // na chodidle už není o co přijít
     spadni();
     assert.deepEqual([hra.mech, hra.sily], stav);
@@ -281,6 +281,32 @@ test('kdo v souboji jen stojí, nevyhraje, ale o mech ani o rozbité runy nepři
   for (let i = 0; i < 120 * 60; i++) b.krok();
   assert.ok(!hra.konec && hra.pady > 1);
   assert.deepEqual([hra.mech, k.kolo, hra.runy.filter(r => r.zije).length], [MECH.temeno, 2, 2]);
+});
+
+test('na druhé koleno se dá skočit, kdykoli je níž', () => {
+  for (const z of [-12, -9.3, -6]) for (let t = 0; t < 9; t += 0.15) {
+    const hra = vytvorHru(), b = bot(hra), { h, obr } = hra, P = obr.cast.kolenoP, L = obr.cast.kolenoL;
+    hra.naMech(MECH.koleno);
+    const niz = cas => { obr.cas = cas; obr.poza(); return L.position.y < P.position.y; };
+    if (!niz(t + 1.2) || !niz(t)) continue; // níž musí být i při dopadu
+    h.poz.set(11, 0.05, z).applyMatrix4(P.matrixWorld); h.opora = h.poz.y;
+    b.cekejNaZem();
+    // Hráč drží jen směr do strany. Nad kolenem pustí.
+    for (let i = 0; i < 6 || h.stav === 'vzduch'; i++) b.krok({ ...(h.poz.x < L.position.x - 9 ? b.pakaKe(new Vector3(h.poz.x + 5, 0, h.poz.z)) : {}), skok: i === 0, drzi: true });
+    assert.equal(hra.pady, 0, `spadl: t ${t.toFixed(2)}, z ${z}`);
+  }
+});
+
+test('přes šev dvou stejně vysokých říms se dá přejít tam i zpátky', () => {
+  for (const [mech, cast, v, u, z1, z2] of [[MECH.koleno, 'kolenoL', 0, -9.5, 2, -9], [MECH.rameno, 'trup', 63.9, -27, -7, -11]])
+    for (const [od, kam] of [[z1, z2], [z2, z1]]) for (let t = 0; t < 9; t++) {
+      const hra = vytvorHru(), b = bot(hra), cil = [cast, ZADY, [u, v, kam]];
+      hra.naMech(mech);
+      hra.obr.cas = t; hra.obr.poza();
+      postav(b, hra, [cast, ZADY, [u, v, od]]); b.cekejNaZem();
+      for (let i = 0; i < 240 && b.paka(cil).d > 0.5; i++) b.krok(b.paka(cil));
+      assert.ok(b.paka(cil).d <= 0.5 && !hra.pady, `${cast}: z ${od} na ${kam} v čase ${t} nedošel`);
+    }
 });
 
 test('kamení: kdo leze rovně, dostane, a kdo uhýbá, projde', () => {

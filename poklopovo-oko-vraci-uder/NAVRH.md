@@ -16,7 +16,7 @@ boss i celý level.
 - Všechno zadarmo. Poklop, postavy a strom se modelují výpočtem přímo v kódu, tvrdé předměty
   (meč, náhrobky, věž) v Scultě. Hýbe jimi kód. Kresby se nenahrávají do žádné služby na 3D modely.
 - Kamera se vede sama. Ovládání: pohyb, skok (podržením ve vzduchu plachtíš), sek.
-- Pád není smrt, ale něco stojí: duch chytí hrdinu třikrát a vrátí ho na poslední mech.
+- Pád není smrt, ale něco stojí: duch chytí hrdinu pětkrát a vrátí ho na poslední mech.
   Nový mech mu jedno chycení přidá. Když už sílu nemá, udrží ho až o mech níž (návrat na chodidlo byl moc přísný).
 - V jednom skoku unese duch hrdinu jen kousek. Celou cestu ho nese jen z dlaně na hlavu.
 
