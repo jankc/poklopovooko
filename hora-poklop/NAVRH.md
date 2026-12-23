@@ -39,7 +39,14 @@ Chybí zatím úvodní jízda na jelenovi a souboj s Krkavčicí.
 
 Rozhled kamery přeskočí jen Escape a hrozby při něm stojí. Seká se klávesou F nebo myší.
 
-Na zubech oko v klidu spí. Než se podívá, zuby zoranžoví, pak zčervenají; zelená místa jsou opravdu ve stínu (hlídá test). Kudy nese výdech, ukazují šipky.
+**Ovládání** je celé v `src/ovladani.js`, pravidla nevědí, čím se hraje:
+- iPad a telefon: vlevo páčka, která vznikne tam, kde palec dosedne, vpravo Skok a Sek. Šipky z první hry
+  nestačí, tady se chodí všemi směry. Hraje se na šířku, na výšku hra počká. Rozhled přeskočí tlačítko.
+- Herní ovladač: páčka nebo kříž, spodní tlačítko skok, levé (i pravé a zadní) sek, Start přeskočí rozhled.
+- Páčka určuje jen směr, rychlost je vždycky plná. Na liáně zná osm směrů jako klávesnice.
+- Rady pojmenují tlačítka podle toho, čím se zrovna hraje.
+
+Na zubech oko v klidu spí. Jakmile se začne otevírat, setmí se a jeho světlo ukáže, kde je stín bílých kamenů. Výdech ukazují šipky a koho jednou chytí, toho donese až nahoru.
 
 ### Překážky se neopakují jako kopie
 Každá je nejvýš **třikrát** a pokaždé se hraje jinak. Liány jsou cesta, ne překážka. Kde liána vede na římsu, prochází jí zarostlým otvorem; hrdina nikdy neobchází převis vzduchem.
@@ -96,4 +103,4 @@ Bot (`test/bot.js`) pozná, jestli se trasa dá vylézt. Obtížnost se ladí po
    Otázka, na kterou odpovídá: baví lézt po obrovi i bez grafiky?
 2. **Vzhled** — Poklop, krajina a Anabeth v celé trase. *Teď.*
    Otázka: stačí kvalita modelů?
-3. Luke a výběr postavy, Krkavčice, jízda na jelenovi, dotykové ovládání.
+3. Luke a výběr postavy, Krkavčice, jízda na jelenovi.

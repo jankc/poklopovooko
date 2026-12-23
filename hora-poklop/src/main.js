@@ -1,6 +1,7 @@
 import { vytvorHru, LADENI } from './hra.js';
 import { RYCHLOST, VYSKA_OBRA, MECH } from './obr.js';
 import { vytvorPohled } from './pohled.js';
+import { vytvorOvladani, osmSmeru } from './ovladani.js';
 import { Vector3 } from '../vendor/three.core.js';
 
 const $ = id => document.getElementById(id);
@@ -8,37 +9,18 @@ const hra = vytvorHru();
 const pohled = vytvorPohled($('platno'), hra);
 
 // --- vstup -------------------------------------------------------------------
-const KLAVESY = { KeyW: 'n', ArrowUp: 'n', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'p', ArrowRight: 'p', Space: 's', KeyF: 'x', KeyE: 'x', KeyJ: 'x', KeyX: 'x', Enter: 'x' }; // F je po ruce u WASD i levou rukou, když pravá drží šipky
-const drzene = new Set();
-let skok = false, sek = false, bezi = false;
-const ma = co => [...drzene].some(k => KLAVESY[k] === co);
-addEventListener('keydown', e => {
-  if (e.code === 'KeyM' && !e.repeat) ztlumit();
-  if (e.code === 'Escape' && bezi) pohled.preskoc(); // jen Escape: držená klávesa pohybu by rozhled hned utnula
-  if (!bezi || !KLAVESY[e.code] || e.metaKey || e.ctrlKey) return;
-  e.preventDefault();
-  if (!e.repeat) {
-    if (e.code === 'Space') skok = !pohled.rozhlizi;
-    else if (KLAVESY[e.code] === 'x') sek = !pohled.rozhlizi;
-  }
-  drzene.add(e.code);
-});
-$('platno').addEventListener('pointerdown', () => { if (!pohled.rozhlizi) sek = true; });
-addEventListener('keyup', e => drzene.delete(e.code));
-addEventListener('blur', () => drzene.clear());
+const precti = vytvorOvladani($('platno'));
+let bezi = false;
+addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) ztlumit(); });
 
 // Dokud hráč drží stejný směr, zůstává směr stejný i ve světě, i když se kamera
-// zrovna otáčí. Jinak by ho zatáčka kamery svedla z paže dolů.
-const dopredu = new Vector3();
-let minule = '';
+// zrovna otáčí. Jinak by ho zatáčka kamery svedla z paže dolů. Páčka se v ruce
+// pořád trochu chvěje, takže stejný směr je všechno do 30°.
+const dopredu = new Vector3(), minule = { x: 0, y: 0 };
 function vstup() {
-  const x = ma('p') - ma('l'), y = ma('n') - ma('d');
-  const ted = x + ',' + y;
-  if (ted !== minule || (!x && !y)) pohled.dopredu(dopredu);
-  minule = ted;
-  const v = { x, y, skok, sek, drzi: ma('s'), dopredu };
-  skok = sek = false;
-  return v;
+  const v = precti();
+  if (v.x * minule.x + v.y * minule.y < 0.87) { pohled.dopredu(dopredu); minule.x = v.x; minule.y = v.y; }
+  return { ...v, ...(hra.h.stav === 'leze' && osmSmeru(v)), dopredu };
 }
 
 // --- zvuk --------------------------------------------------------------------
@@ -46,13 +28,16 @@ let zvuk = null, hlasitost = null, ticho = false;
 function zapniZvuk() {
   if (zvuk) return zvuk.resume();
   zvuk = new AudioContext();
+  zvuk.resume(); // Safari ho umí vytvořit uspaný
   hlasitost = zvuk.createGain();
   hlasitost.gain.value = ticho ? 0 : 0.5;
   hlasitost.connect(zvuk.destination);
 }
+// iPad zvuk po návratu z jiné aplikace uspí a ovladač ho sám probudit nesmí, dotyk a klávesa ano.
+for (const typ of ['pointerup', 'keydown']) addEventListener(typ, () => zvuk?.resume());
 function ztlumit() { ticho = !ticho; if (hlasitost) hlasitost.gain.value = ticho ? 0 : 0.5; }
 function ton(od, po, doba, sila, tvar = 'sine') {
-  if (!zvuk) return;
+  if (zvuk?.state !== 'running') return; // tóny z uspaného zvuku by se po probuzení ozvaly všechny naráz
   const o = zvuk.createOscillator(), g = zvuk.createGain(), t = zvuk.currentTime;
   o.type = tvar;
   o.frequency.setValueAtTime(od, t);
@@ -87,16 +72,22 @@ Object.assign(ZVUKY, {
 });
 
 // --- texty -------------------------------------------------------------------
+// Čím se zrovna hraje, tak se tlačítka v radách jmenují. Na ovladači podle místa, každá značka je má popsaná jinak.
+const NAZVY = {
+  klavesy: { skok: 'mezerník', sek: 'F nebo klik myší', smer: 'šipku', preskoc: 'Esc přeskočí' },
+  dotyk: { skok: 'tlačítko Skok', sek: 'tlačítko Sek', smer: 'páčku', preskoc: '' },
+  ovladac: { skok: 'spodní tlačítko', sek: 'levé tlačítko', smer: 'páčku', preskoc: 'Start přeskočí' },
+};
 const RADY = {
   [MECH.chodidlo]: 'Vylez po liáně. Žlutá sláma se drolí, nestůj na ní!',
   [MECH.koleno]: 'Přeskoč na druhé koleno, až bude níž než ty. Pak uhýbej padajícímu kamení.',
-  [MECH.opasek]: 'Počkej na houpačku. Kostrče rozsekneš klávesou F nebo myší.',
-  [MECH.bok]: 'Poklop dýchá a žebra zajíždějí. Pak se chyť lana a odskoč z něj šipkou do strany a mezerníkem.',
+  [MECH.opasek]: 'Počkej na houpačku. Kostrče rozsekne {sek}.',
+  [MECH.bok]: 'Poklop dýchá a žebra zajíždějí. Pak se chyť lana a odskoč: drž {smer} do strany a zmáčkni {skok}.',
   [MECH.bricho]: 'Po liánách nahoru a přes knoflíky zpátky. Přes slaměný most utíkej, nezastavuj se!',
   [MECH.zada]: 'Žlutý stín pěsti tě sleduje. Jakmile zčervená, uteč z něj!',
   [MECH.lopatka]: 'Po obratlích nahoru, pak po břečťanu doprava. Pozor na kamení!',
   [MECH.rameno]: 'Po paži doprava. Když se oko rozsvítí, schovej se do stínu za úkryt.',
-  [MECH.dlan]: 'Vydrž na dlani, zvedne tě. Pak skoč k obličeji a drž mezerník, duch tě ponese.',
+  [MECH.dlan]: 'Vydrž na dlani, zvedne tě. Pak skoč k obličeji a drž {skok}, duch tě ponese.',
   [MECH.oboci]: 'Obočí se hýbe. Z náušnice na náušnici přeskoč, až budou u sebe.',
   [MECH.temeno]: 'Rozsekni všechny tři fialové runy! Po první se Poklop začne bušit do hlavy.',
 };
@@ -104,10 +95,10 @@ const RADY = {
 const naHlave = new Vector3();
 function radaTlama() {
   const { h, obr } = hra, u = -obr.cast.hlava.worldToLocal(naHlave.copy(h.poz)).x, oko = hra.oko.stav !== 'klid';
-  if (h.vDechu || (h.stav === 'vzduch' && u < -11)) return 'Drž mezerník! Dech tě nese nahoru, tam zamiř doleva na římsu.';
-  if (oko && hra.oko.vidi) return hra.oko.stav === 'varovani' ? 'Oko se otevírá! Honem na zelené místo!' : 'Oko tě vidí! Honem na zelené!';
-  if (u > -6) return oko ? 'Na zeleném tě oko nevidí. Počkej, až se zavře.' : 'Oko spí. Skoč po zubech doprava na další zelené místo.';
-  return obr.cas % 6 < 2.4 ? 'TEĎ! Skoč doprava do páry a drž mezerník!' : 'Dál zuby nevedou. Počkej, až vpravo vyletí pára, a skoč do ní.';
+  if (h.vDechu || (h.stav === 'vzduch' && u < -11)) return 'Drž {skok}! Dech tě nese nahoru, tam zamiř doleva na římsu.';
+  if (oko && hra.oko.vidi) return hra.oko.stav === 'varovani' ? 'Oko se otevírá! Honem do stínu bílého kamene!' : 'Oko tě vidí! Honem do stínu!';
+  if (u > -6) return oko ? 'Ve stínu tě oko nevidí. Počkej, až se zavře.' : 'Oko spí. Skoč po zubech doprava k dalšímu bílému kameni.';
+  return obr.cas % 6 < 3.3 ? 'TEĎ! Skoč doprava do páry a drž {skok}!' : 'Dál zuby nevedou. Počkej, až vpravo vyletí pára, a skoč do ní.';
 }
 const rozhledy = new Set([MECH.opasek, MECH.zada, MECH.rameno]); // každý jen poprvé
 let mistoDo = 0, hypnozaDo = 0, doluDo = 0;
@@ -120,12 +111,13 @@ function texty(ted) {
     if (u === 'dolu') doluDo = ted + 4000;
   }
   $('misto').style.opacity = ted < mistoDo ? 1 : 0;
-  const rada = hra.konec ? '' : pohled.rozhlizi ? 'Poklop jde rozšlápnout strom života. Zastav ho včas! (Esc přeskočí)'
+  const nazvy = NAZVY[document.body.dataset.ovladani];
+  const rada = (hra.konec ? '' : pohled.rozhlizi ? 'Poklop jde rozšlápnout strom života. Zastav ho včas! ({preskoc})'
     : ted < doluDo ? 'Duch už neměl sílu a udržel tě až o kus níž.'
     : ted < hypnozaDo ? 'Oko tě zhypnotizovalo!' : hra.h.stav === 'duch' ? 'Mám tě!'
     : hra.mech === MECH.tlama ? radaTlama()
     : hra.oko.stav !== 'klid' && hra.h.stav !== 'duch' ? (hra.oko.vidi ? 'Oko tě vidí! Honem do stínu!' : 'Jsi schovaný. Počkej, až zhasne.')
-    : RADY[hra.mech];
+    : RADY[hra.mech]).replace(/\{(\w+)\}/g, (_, co) => nazvy[co]).replace(' ()', '');
   if ($('rada').textContent !== rada) $('rada').textContent = rada;
   $('rada').style.opacity = rada ? 1 : 0;
   const sily = '●'.repeat(hra.sily) + '○'.repeat(LADENI.duch.sily - hra.sily);
@@ -140,13 +132,15 @@ const cas = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2,
 
 function konec() {
   bezi = false;
+  document.body.classList.remove('hraje');
   $('nadpis').textContent = hra.prohra ? 'Poklop došel ke stromu' : 'Poklop se probudil!';
   const pady = hra.pady === 0 ? 'bez jediného pádu' : `duch tě chytal ${hra.pady}×`;
   $('text').textContent = `Čas ${cas(hra.cas)}, ${pady}.`;
   $('start').textContent = 'Ještě jednou';
   $('panel').style.background = '#10182744'; // ať je za nápisem vidět obr
   $('panel').hidden = false;
-  $('start').focus();
+  $('start').disabled = true; // kdo zrovna mačká skok nebo sek, ať si výsledek stihne přečíst
+  setTimeout(() => { $('start').disabled = false; $('start').focus(); }, 1500);
 }
 $('start').addEventListener('click', () => {
   zapniZvuk();
@@ -154,6 +148,7 @@ $('start').addEventListener('click', () => {
   $('panel').hidden = true;
   $('start').blur();
   bezi = true;
+  document.body.classList.add('hraje');
   pohled.rozhled(10, true);
 });
 $('start').textContent = 'Začít'; // tělo je vymodelované, může se hrát
@@ -161,20 +156,29 @@ $('start').disabled = false;
 $('start').focus();
 
 // --- smyčka ------------------------------------------------------------------
+// Na výšku je vidět jen úzký pruh, takže hra počká. Výzva k otočení je v index.html, jako v první hře.
+const naVysku = matchMedia('(pointer: coarse) and (orientation: portrait)');
 const stoji = { x: 0, y: 0, skok: false, drzi: false, dopredu };
 let predtim = performance.now();
 function snimek(ted) {
   const dt = Math.min(0.05, Math.max(0.001, (ted - predtim) / 1000));
   predtim = ted;
-  if (!bezi) pohled.dopredu(dopredu);
+  if (naVysku.matches) return requestAnimationFrame(snimek);
+  const v = vstup();
+  if (v.preskoc && bezi) pohled.preskoc();
+  if (v.potvrd && !$('panel').hidden) $('start').click(); // až po přeskočení, jinak by Start přeskočil i úvod, který právě pustil
+  document.body.classList.toggle('rozhled', bezi && pohled.rozhlizi);
   const hraje = bezi && !hra.konec && !pohled.rozhlizi, casPred = hra.cas;
   hra.rozhled = pohled.rozhlizi;
-  hra.krok(dt, hraje ? vstup() : stoji);
+  hra.krok(dt, hraje ? v : stoji);
   if (!hraje) hra.cas = casPred; // při rozhledu a v menu čas neběží
   texty(ted);
   pohled.snimek(dt);
   requestAnimationFrame(snimek);
 }
 requestAnimationFrame(snimek);
+
+// Kdyby se stránka přes všechny zábrany zvětšila, musí hráč vědět, jak zpátky.
+visualViewport?.addEventListener('resize', () => { $('zoom').hidden = visualViewport.scale < 1.02; });
 
 globalThis.ladeni = { hra, pohled }; // v konzoli: ladeni.hra.naMech(3)

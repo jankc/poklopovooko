@@ -1,10 +1,10 @@
-// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok (server musí běžet)
+// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac (server musí běžet)
 // Hraje skutečnými klávesami, ukládá snímky do .kontrola/ a hlásí chyby konzole.
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const OUT = new URL('../.kontrola', import.meta.url).pathname;
-const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok'];
+const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok', 'ipad', 'ovladac'];
 const SCENA = process.argv[2]; // každá scéna má vlastní Chrome, takže můžou běžet zároveň
 if (!SCENY.includes(SCENA)) throw new Error('scéna: ' + SCENY.join(' | '));
 const PORT = 9224 + SCENY.indexOf(SCENA);
@@ -40,19 +40,69 @@ try {
   const stav = () => js(`(({hra:{h,mech,pady,trasa,obr}})=>[h.stav,h.na?.cast.name,'mech '+mech,'pady '+pady,'trasa '+trasa.toFixed(1),'zdvih '+obr.zdvih.toFixed(2),h.poz.toArray().map(q=>q.toFixed(1)).join('/')].join(' '))(ladeni)`);
 
   for (const d of ['Page', 'Runtime', 'Log']) await cdp(d + '.enable');
-  await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  const ipad = SCENA === 'ipad', rozmer = (width, height) => cdp('Emulation.setDeviceMetricsOverride', ipad ? { width, height, deviceScaleFactor: 2, mobile: true } : { width, height, deviceScaleFactor: 1, mobile: false });
+  await rozmer(...(ipad ? [1180, 820] : [1440, 900]));
+  if (ipad) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  if (SCENA === 'ovladac') await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [null, pad];` });
   await cdp('Page.navigate', { url: 'http://127.0.0.1:8124/' });
   for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); // tělo se modeluje při načtení
   console.log('načteno za', await js('Math.round(performance.now())'), 'ms'); await cekej(500);
-  await js(`document.getElementById('start').click()`);
-  await cekej(800);
+  if (!['ipad', 'ovladac'].includes(SCENA)) { await js(`document.getElementById('start').click()`); await cekej(800); }
   // Postaví hrdinu na místo na stěně: část obra, strana (0 zády, 1 bok, 2 čelem) a [u, v, z].
   const postav = (cast, strana, u, v, z) => js(`(async () => { const { naStene } = await import('/src/obr.js'), { hra: { h, obr } } = ladeni;
     h.poz.copy(naStene(${strana} * Math.PI / 2, ${u}, ${v} + 0.1, ${z})).applyMatrix4(obr.cast.${cast}.matrixWorld);
     h.stav = 'vzduch'; h.na = h.liana = null; h.rych.set(0, 0, 0); h.unos.set(0, 0, 0); h.opora = h.poz.y; })()`);
   const mech = async (m, ms = 1500) => { await js(`ladeni.pohled.preskoc(); ladeni.hra.naMech(${m}); ladeni.pohled.znovu()`); await cekej(ms); await js('ladeni.pohled.preskoc()'); };
   const dokud = async (vyraz, max = 9000) => { for (let i = 0; i < max / 16 && !await js(vyraz); i++) await cekej(16); };
+  // Prsty podle jména, ať jich může být na displeji víc najednou.
+  const prsty = new Map();
+  const dotyk = (type, zmena) => cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [...prsty.values()] : zmena ? [...prsty.values()] : [] });
+  const poloz = (id, x, y) => { const type = prsty.has(id) ? 'touchMove' : 'touchStart'; prsty.set(id, { id, x, y }); return dotyk(type, true); };
+  const zvedni = id => { prsty.delete(id); return dotyk('touchEnd'); };
+  const stredem = async (id, vyber) => { const [x, y] = await js(`(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('${vyber}').getBoundingClientRect())`); return poloz(id, x, y); };
+  const over = async (co, vyraz) => { const ano = await js(vyraz); console.log(ano ? '✓' : '✗ NEPLATÍ:', co); if (!ano) process.exitCode = 1; };
+  // Sleduje, jestli hrdina sekl nebo skočil, ať se to nemusí trefovat do snímku.
+  const sleduj = () => js(`(({ hra }) => { globalThis.bylo = []; const k = hra.krok; hra.krok = (dt, v) => { k(dt, v); bylo.push(...hra.udalosti); }; })(ladeni)`);
+  // Pověsí hrdinu doprostřed liány na břiše obra.
+  const naLianu = () => js(`(({ hra: { h, obr } }) => { const l = obr.plochy.find(p => p.typ === 'liana' && p.cast.name === 'trup' && p.cil); h.stav = 'leze'; h.liana = l; h.na = null; h.lok.set(0, 0, -(l.pul.z + 0.4)); h.srazen = 0; bylo.length = 0; })(ladeni)`);
+  const leze = `ladeni.hra.h.stav === 'leze' && ladeni.hra.h.lok.y > 0.5`;
   const FOTKY = {
+    async ipad() {
+      await sleduj(); await foto('50-ipad-menu'); await over('menu radí pro prst', `document.body.dataset.ovladani === 'dotyk'`);
+      await stredem(1, '#start'); await zvedni(1); await cekej(700); await foto('51-ipad-rozhled');
+      await over('ťuknutí spustí hru', `document.getElementById('panel').hidden && ladeni.pohled.rozhlizi`);
+      await stredem(1, '[data-dotyk=skok]'); await cekej(100); await zvedni(1); await cekej(300); await over('Skok rozhled nepřeskočí', 'ladeni.pohled.rozhlizi');
+      await stredem(1, '#preskoc'); await zvedni(1); await cekej(1600); await over('Přeskočit ho ukončí', '!ladeni.pohled.rozhlizi');
+      await mech(7, 600); await postav('pazeP', 0, -14.6, 3.7, 0); await cekej(500); await js('bylo.length = 0; globalThis.odkud = ladeni.hra.h.poz.clone()');
+      const chuze = `(({ hra: { h } }) => { const f = h.poz.clone(); ladeni.pohled.dopredu(f); return [f.x * h.rych.x + f.z * h.rych.z, -f.z * h.rych.x + f.x * h.rych.z]; })(ladeni)`;
+      await poloz(1, 200, 600); await poloz(1, 200, 540); await cekej(350); await foto('52-ipad-packa'); await over('páčka nahoru vede od kamery', `(([y, x]) => y > 3 && Math.abs(x) < 2)(${chuze})`);
+      await poloz(1, 320, 600); await poloz(1, 380, 600); await cekej(250); await over('táhnout dál doprava vede doprava', `(([y, x]) => x > 3 && Math.abs(y) < 3)(${chuze})`);
+      await zvedni(1); await cekej(400); await over('po zvednutí prstu stojí', 'Math.hypot(ladeni.hra.h.rych.x, ladeni.hra.h.rych.z) < 0.5'); await over('páčka neseká', `!bylo.includes('sek')`);
+      await postav('pazeP', 0, -14.6, 3.7, 0); await cekej(500); await poloz(1, 200, 600); await poloz(1, 200, 580); await cekej(60);
+      await stredem(2, '[data-dotyk=skok]'); await cekej(60); await dokud('ladeni.hra.h.plachti', 2000); await over('druhý prst na Skok skočí a držením plachtí', `bylo.includes('skok') && ladeni.hra.h.plachti`); await foto('53-ipad-plachti');
+      await stredem(3, '[data-dotyk=sek]'); await cekej(80); await over('třetí prst seká', `bylo.includes('sek')`);
+      await zvedni(3); await zvedni(2); await cekej(80); await over('puštěný Skok neplachtí', '!ladeni.hra.h.plachti'); await zvedni(1);
+      await mech(3, 500); await naLianu(); await poloz(1, 200, 600); await poloz(1, 217, 550); await cekej(300); await foto('54-ipad-leze'); await over('křivě držená páčka leze po liáně rovně nahoru', `${leze} && Math.abs(ladeni.hra.h.lok.x) < 0.01`); await zvedni(1);
+      await mech(9, 800); await foto('55-ipad-zuby');
+      const casPred = await js('ladeni.hra.obr.cas'); await rozmer(820, 1180); await cekej(500); const stoji = await js('ladeni.hra.obr.cas'); await cekej(500); await foto('56-ipad-navysku');
+      await over('na výšku hra stojí', `ladeni.hra.obr.cas === ${stoji}`); await rozmer(1180, 820); await cekej(500); await over('na šířku zase běží', `ladeni.hra.obr.cas > ${Math.max(stoji, casPred)}`);
+      await rozmer(844, 390); await cekej(500); await foto('57-telefon'); await rozmer(1180, 820); await cekej(300);
+    },
+    async ovladac() {
+      const tl = (i, dolu) => js(`pad.buttons[${i}].pressed = ${dolu}`), packa = (x, y) => js(`pad.axes[0] = ${x}; pad.axes[1] = ${y}`), tukni = async i => { await tl(i, true); await cekej(80); await tl(i, false); };
+      await sleduj(); await tukni(9); await cekej(400); await foto('60-ovladac');
+      await over('Start pustí hru, a úvod přitom nepřeskočí', `document.getElementById('panel').hidden && ladeni.pohled.rozhlizi && document.body.dataset.ovladani === 'ovladac'`);
+      await tukni(0); await cekej(1500); await over('skok rozhled nepřeskočí', 'ladeni.pohled.rozhlizi'); await tukni(9); await cekej(1600); await over('Start ho přeskočí', '!ladeni.pohled.rozhlizi');
+      await mech(7, 600); await postav('pazeP', 0, -14.6, 3.7, 0); await cekej(500); await js('bylo.length = 0');
+      await packa(0.15, -0.1); await cekej(300); await over('chvění u středu nic nedělá', 'Math.hypot(ladeni.hra.h.rych.x, ladeni.hra.h.rych.z) < 0.5');
+      await packa(0.1, -0.9); await cekej(350); await over('páčka vede', 'Math.hypot(ladeni.hra.h.rych.x, ladeni.hra.h.rych.z) > 3');
+      await tl(0, true); await dokud('ladeni.hra.h.plachti', 2000); await over('držený skok plachtí', `bylo.filter(u => u === 'skok').length === 1 && ladeni.hra.h.plachti`); await tl(0, false); await packa(0, 0);
+      await tukni(2); await cekej(100); await over('levé tlačítko seká', `bylo.includes('sek')`);
+      await mech(3, 500); await naLianu(); await tl(12, true); await cekej(300); await over('kříž leze po liáně', leze); await tl(12, false);
+      await mech(9, 600); await foto('61-ovladac-zuby'); await drz('KeyA', 60); await over('po klávese se rady přepnou zpátky', `document.body.dataset.ovladani === 'klavesy'`);
+      await js('ladeni.hra.cas = 1e5'); await dokud(`!document.getElementById('panel').hidden`, 12000);
+      await tukni(0); await cekej(300); await over('výsledek ťuknutí hned nezavře', 'ladeni.hra.konec'); await cekej(1500); await tukni(0); await cekej(1500); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni && !document.getElementById("start").disabled'); i++) await cekej(100); await over('na konci spustí novou hru', 'ladeni.hra.cas === 0 && !ladeni.hra.konec');
+    },
     async portret() {
       const z = async (jmeno, odkud, kam) => { await js(`ladeni.pohled.foto(${JSON.stringify([odkud, kam])})`); await cekej(350); await foto(jmeno); };
       await cekej(500); await js('ladeni.pohled.preskoc()'); await cekej(900);

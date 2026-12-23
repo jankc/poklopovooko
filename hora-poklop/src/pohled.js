@@ -4,7 +4,7 @@ import { EffectComposer } from '../vendor/dodatky/postprocessing/EffectComposer.
 import { RenderPass } from '../vendor/dodatky/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/dodatky/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/dodatky/postprocessing/OutputPass.js';
-import { RYCHLOST, OKO, STIN_ZUBU, MECH } from './obr.js';
+import { RYCHLOST, OKO, MECH } from './obr.js';
 import { LADENI } from './hra.js';
 import { oblekni } from './kulisy.js';
 import { postavKrajinu, MLHA, kStromu } from './krajina.js';
@@ -115,20 +115,6 @@ export function vytvorPohled(platno, hra) {
     if (i === 5) { s.position.set(-13.2, 25.8, -14.8); s.rotation.z = -Math.PI / 2; } // +u je na obličeji vlevo
     ustaRam.add(s);
     return s;
-  });
-  // Oko je na zubech moc blízko, než aby šlo poznat, kam se dívá. Řeknou to samy zuby: oranžová = otevírá se, červená = vidí.
-  const nebezpeci = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-  for (const p of obr.plochy) if (p.typ === 'zub') {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.pul.x * 2 - 1, p.pul.z * 2 - 1.3).rotateX(-Math.PI / 2).translate(0, p.pul.y + 0.12, 0), nebezpeci);
-    p.mistni.decompose(m.position, m.quaternion, m.scale);
-    p.cast.add(m);
-  }
-  // Kde na zubech oko nevidí. Odpovídá pravidlům, hlídá to test.
-  const bezpeci = STIN_ZUBU.map(([u1, u2, z1, z2]) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(u2 - u1, z2 - z1), new THREE.MeshBasicMaterial({ color: 0x4dff6a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-    m.position.set((u1 + u2) / 2, 4.15, (z1 + z2) / 2); m.rotation.x = -Math.PI / 2;
-    ustaRam.add(m);
-    return m;
   });
   const ulomky = Array.from({ length: 40 }, () => {
     const t = telo(new THREE.BoxGeometry(0.12, 0.34, 0.12), kost, scena);
@@ -365,16 +351,13 @@ export function vytvorPohled(platno, hra) {
       }
       // Zhasíná se silou, ne přes `visible`: to by se pokaždé znovu překládaly shadery.
       const zmena = 1 - Math.exp(-10 * dt);
-      zar.intensity += ((okoStav === 'diva' ? 7 : sviti ? 4 : 0) - zar.intensity) * zmena;
-      const naZubech = hra.mech === MECH.tlama && !hra.konec, hlida = sviti && hra.oko.kde === 'tvar';
-      for (const m of bezpeci) { m.material.opacity += ((hlida ? 0.75 : naZubech ? 0.3 : 0) - m.material.opacity) * zmena; m.renderOrder = 1; }
-      if (hlida) nebezpeci.color.set(okoStav === 'diva' ? 0xff1a10 : 0xff7a00);
-      nebezpeci.opacity += ((!hlida ? 0 : okoStav === 'diva' ? 0.7 : 0.35 + 0.2 * Math.sin(cas * 14)) - nebezpeci.opacity) * zmena;
+      const zblizka = sviti && hra.oko.kde === 'tvar'; // na žlutých zubech musí být stín vidět už při otevírání
+      zar.intensity += ((okoStav === 'diva' ? 7 : zblizka ? 6.5 : sviti ? 4 : 0) - zar.intensity) * zmena;
       zar.shadow.autoUpdate = sviti;
-      const jas = sviti ? SVETLO.tma : 1;
+      const jas = zblizka ? 0.08 : sviti ? SVETLO.tma : 1;
       slunce.intensity += (SVETLO.mesic * jas - slunce.intensity) * zmena;
       zapad.intensity += (SVETLO.zapad * jas - zapad.intensity) * zmena;
-      nebe.intensity += (SVETLO.nebe * (sviti ? 0.6 : 1) - nebe.intensity) * zmena;
+      nebe.intensity += (SVETLO.nebe * (zblizka ? 0.3 : sviti ? 0.6 : 1) - nebe.intensity) * zmena;
       // Kruh pod nohama říká totéž: zelený = schovaný, červený = oko tě vidí.
       kruh.material.color.set(!sviti ? 0x0b1018 : hra.oko.vidi ? 0xff3018 : 0x6dff6a);
       kruh.material.opacity = sviti ? 0.9 : 0.45;

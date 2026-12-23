@@ -35,7 +35,7 @@ export function vytvorHru() {
     nahoru: new Vector3(0, 1, 0), // osa těla: na nakloněné liáně leží podél ní, jinak svisle
     stav: 'zem', // zem | vzduch | leze | vyhoup | duch
     na: null, liana: null, lok: new Vector3(), plachti: false, dech: 0,
-    kojot: 0, zasoba: 0, pauzaLiany: 0, poskok: 0, cas: 0, doba: 0,
+    unasen: false, kojot: 0, zasoba: 0, pauzaLiany: 0, poskok: 0, cas: 0, doba: 0,
     opora: 0, srazen: 0, stranou: 0, od: new Vector3(), cil: null, bylCil: new Vector3(), prulez: null, sek: 0, omracen: 0,
   };
   for (const p of drobive) p.cas = 0;
@@ -66,7 +66,7 @@ export function vytvorHru() {
   function presun(stav, doba, cil) {
     h.stav = stav; h.doba = doba; h.cas = 0; h.cil = cil;
     h.od.copy(h.poz); h.rych.set(0, 0, 0); h.unos.set(0, 0, 0);
-    h.na = h.liana = null; h.plachti = false;
+    h.na = h.liana = null; h.plachti = h.unasen = false;
     if (!cil) h.cil = mechCislo(hra.mech);
     mistoCile(h.cil, h.bylCil);
   }
@@ -438,13 +438,18 @@ export function vytvorHru() {
     if (!letel) h.dech = h.na?.cast === obr.cast.dlanP ? Infinity : LADENI.duch.nese;
     h.plachti = letel && vstup.drzi && h.rych.y < 0 && h.omracen <= 0 && h.dech > 0;
     if (h.plachti) h.dech -= dt;
-    // Výdech z tlamy: kdo v něm drží mezerník, toho duch vynese nahoru.
+    // Výdech z tlamy: kdo v něm drží mezerník, toho duch vynese nahoru. Koho jednou chytil, toho
+    // donese, i když mezitím skončí — jinak by musel hráč trefit první vteřinu.
+    if (!letel) h.unasen = false;
     const { dech } = obr;
     a.copy(h.poz).applyMatrix4(M.multiplyMatrices(dech.cast.matrixWorld, dech.ram).invert());
     const byl = h.vDechu;
-    h.vDechu = letel && vstup.drzi && dech.fouka && ['x', 'y', 'z'].every(o => a[o] > dech.od[o] && a[o] < dech.do[o]);
+    h.vDechu = letel && vstup.drzi && (dech.fouka || h.unasen) && ['x', 'y', 'z'].every(o => a[o] > dech.od[o] && a[o] < dech.do[o]);
     if (h.vDechu) {
-      if (!byl) hra.udalosti.push('dech');
+      if (!byl && !h.unasen) hra.udalosti.push('dech');
+      h.unasen = true;
+      // Cestou ho srovná do hloubky římsy nahoře, jinak by ji zepředu minul.
+      h.poz.addScaledVector(b.set(0, 0, 1).transformDirection(M.invert()), (-16.3 - a.z) * Math.min(1, dt * 2.5));
       h.plachti = true; h.dech = LADENI.duch.nese * 3; h.opora = h.poz.y;
       h.rych.y += (9.5 - h.rych.y) * (1 - Math.exp(-5 * dt));
     }

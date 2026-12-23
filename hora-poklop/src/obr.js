@@ -28,8 +28,6 @@ const otoc = strana => new Matrix4().makeRotationY(strana);
 /** Bod stěny v souřadnicích její části. */
 export const naStene = (strana, u, v, z) => new Vector3(u, v, z).applyMatrix4(otoc(strana));
 
-// Kde na zubech stíní pysk a kel: [u od, u do, z od, z do] na obličeji.
-export const STIN_ZUBU = [[-4.8, -2.7, -19, -14.6], [-8.7, -7.4, -19, -14.6], [-10.8, -8.7, -16.7, -14.6]];
 // Na paži: za úkryt se dá schovat před okem, překážku je potřeba přeskočit.
 export const UKRYTY = [['pazeP', -13, -2.6], ['pazeP', -25, 2.6], ['predloktiP', -3.5, -2.6], ['predloktiP', -13.5, 2.6], ['predloktiP', -23.5, -2.6]];
 export const PREKAZKY = [['pazeP', -19], ['predloktiP', -8.5], ['predloktiP', -19]];
@@ -285,7 +283,7 @@ export function vytvorObra() {
     // Náušnice se houpou proti sobě: přeskočit se dá, jen když se potkají.
     for (const i of [0, 1]) cast['nausnice' + i].rotation.set(0, BOK, (i ? -1 : 1) * 0.25 * Math.sin(obr.cas * 1.3), 'YXZ');
     cast.oboci.position.y = 1.7 * Math.sin(obr.cas * 1.4);
-    dech.fouka = obr.cas % 6 < 3.4;
+    dech.fouka = obr.cas % 6 < 4;
 
     koren.updateMatrixWorld(true);
     for (const p of plochy) {

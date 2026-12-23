@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { vytvorHru, LADENI } from '../src/hra.js';
-import { vytvorObra, STIN_ZUBU, UKRYTY, MECH, ZADY, BOK, CELEM } from '../src/obr.js';
+import { vytvorObra, UKRYTY, MECH, ZADY, BOK, CELEM } from '../src/obr.js';
 import { vytvorBota as bot, klid } from './bot.js';
 import { Vector3 } from '../vendor/three.core.js';
 
@@ -235,18 +235,18 @@ test('z dlaně k obličeji doletí skoro každý, kdo jen drží dopředu a meze
 });
 
 test('výdech z tlamy vynese na obočí toho, kdo do něj skočí a drží mezerník', () => {
-  for (const doprava of [15, 25, 35]) for (let zpozdeni = 0; zpozdeni < 360; zpozdeni += 60) {
+  for (const doprava of [15, 35, 90]) for (const faze of [0.2, 1.5, 3]) for (let zpozdeni = 0; zpozdeni < 360; zpozdeni += 90) {
     const hra = vytvorHru(), b = bot(hra), { h, obr } = hra;
     hra.naMech(MECH.tlama);
     for (let i = 0; i < 60 + zpozdeni; i++) b.krok();
     postav(b, hra, ['hlava', CELEM, [-10, 4, -17]]); hra.trasa = obr.trasa.findIndex(u => u.mech === MECH.tlama) + 1; b.krok();
-    while (obr.cas % 6 > 0.4) { hra.oko.stav = 'klid'; hra.oko.cas = 0; b.krok(); }
+    while (Math.abs(obr.cas % 6 - faze) > 0.02) { hra.oko.stav = 'klid'; hra.oko.cas = 0; b.krok(); }
     b.krok({ x: 1, skok: true, drzi: true });
     for (let i = 0; i < 500 && h.stav === 'vzduch'; i++) {
       const nahore = obr.cast.hlava.worldToLocal(h.poz.clone()).y > 25;
       b.krok({ x: i < doprava ? 1 : nahore ? -1 : 0, drzi: true });
     }
-    assert.equal(hra.mech, MECH.oboci, `doprava ${doprava}, zpoždění ${zpozdeni}`);
+    assert.equal(hra.mech, MECH.oboci, `doprava ${doprava}, fáze ${faze}, zpoždění ${zpozdeni}`);
   }
 });
 
@@ -295,16 +295,4 @@ test('během rozhledu kamery pěst ani kostrči hrdinu neohrozí', () => {
   let buchla = false;
   for (let i = 0; i < 60 * 8 && !buchla; i++) { hra.krok(1 / 60, stoj); buchla = hra.udalosti.includes('placnuti'); }
   assert.ok(buchla, 'po rozhledu pěst zase buší');
-});
-
-test('na zelených místech na zubech oko hrdinu opravdu nevidí', () => {
-  const hra = vytvorHru(), b = bot(hra);
-  hra.naMech(MECH.tlama); b.krok();
-  for (const [u1, u2, z1, z2] of STIN_ZUBU) for (const u of [u1, u2]) for (const z of [z1, z2]) for (let i = 0; i < 40; i++) {
-    for (let j = 0; j < 10; j++) b.krok();
-    postav(b, hra, ['hlava', CELEM, [u, 4, z]]);
-    Object.assign(hra.oko, { stav: 'diva', cas: 0, zasah: 0, kde: 'tvar' });
-    b.krok();
-    assert.equal(hra.oko.vidi, false, `u ${u}, z ${z}`);
-  }
 });

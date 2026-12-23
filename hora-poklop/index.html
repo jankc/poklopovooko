@@ -2,13 +2,14 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>Hora jménem Poklop</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3444; color: #eef3fa;
-    font: 600 18px/1.45 ui-rounded, system-ui, sans-serif; }
-  canvas { display: block; width: 100%; height: 100%; }
+    font: 600 18px/1.45 ui-rounded, system-ui, sans-serif;
+    touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 6px #0b1220; }
   #rada { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); text-align: center;
     max-width: 34em; padding: .5em 1em; border-radius: 12px; background: #101827b8; transition: opacity .4s; }
@@ -27,11 +28,31 @@
   kbd { background: #33435c; border-radius: 6px; padding: .1em .5em; font: inherit; }
   button { font: inherit; font-size: 22px; margin-top: .6em; padding: .6em 1.6em; border: 0; border-radius: 14px;
     background: #8fd67a; color: #10210b; cursor: pointer; }
+  [data-pro] { display: none; }
+  [data-ovladani=klavesy] [data-pro=klavesy], [data-ovladani=dotyk] [data-pro=dotyk], [data-ovladani=ovladac] [data-pro=ovladac] { display: block; }
+  small { opacity: .75; }
+  /* Prst: vlevo se páčka chytí kdekoli, vpravo dvě tlačítka pod palcem. */
+  #dotyk, #preskoc { display: none; }
+  .hraje[data-ovladani=dotyk] #dotyk { display: block; }
+  #dotyk * { touch-action: none; }
+  #packa { position: fixed; left: 0; top: 25%; bottom: 0; width: 45%; }
+  #packa i, #packa i::after { position: absolute; border-radius: 50%; box-sizing: border-box; transform: translate(-50%, -50%); }
+  #packa i { left: calc(130px + env(safe-area-inset-left)); top: calc(100% - 120px); width: 150px; height: 150px; background: #10182766; border: 2px solid #ffffff40; }
+  #packa i::after { content: ''; left: calc(50% + var(--x, 0px)); top: calc(50% + var(--y, 0px)); width: 68px; height: 68px; background: #eef3facc; }
+  #dotyk span { position: fixed; display: grid; place-items: center; border-radius: 50%; background: #101827b8; border: 2px solid #ffffff40; }
+  #dotyk span.drzeno { background: #5b8f4ce0; border-color: #fff; }
+  #dotyk [data-dotyk=skok] { right: calc(32px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 112px; height: 112px; font-size: 22px; }
+  #dotyk [data-dotyk=sek] { right: calc(152px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 84px; height: 84px; }
+  [data-ovladani=dotyk] #rada { width: max-content; max-width: min(34em, 100vw - 560px); }
+  .rozhled[data-ovladani=dotyk] #preskoc { display: block; position: fixed; right: 24px; top: 56px; margin: 0; font-size: 18px; }
+  #otoc { display: none; position: fixed; inset: 0; place-content: center; text-align: center; background: #101827f5; font-size: 24px; }
+  @media (pointer: coarse) and (orientation: portrait) { #otoc { display: grid; } }
+  #zoom { position: fixed; inset: 0 0 auto; padding: .5em; text-align: center; background: #c9342ae8; }
   button:disabled { background: #5c6b80; color: #dfe7f2; cursor: default; }
   button:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
 </style>
 </head>
-<body>
+<body data-ovladani="klavesy">
 <canvas id="platno"></canvas>
 <div id="hud">
   <div id="vyska"><i></i></div>
@@ -40,12 +61,23 @@
   <div id="misto" role="status"></div>
   <div id="rada" role="status"></div>
 </div>
+<div id="dotyk" aria-hidden="true">
+  <div id="packa"><i></i></div>
+  <span data-dotyk="sek">Sek</span>
+  <span data-dotyk="skok">Skok</span>
+</div>
+<button id="preskoc">Přeskočit</button>
 <div id="panel">
   <h1 id="nadpis">Hora jménem Poklop</h1>
   <p id="text">Vylez obrovi až na hlavu a rozbij runy, než dojde ke stromu života.</p>
-  <p><kbd>W A S D</kbd> nebo <kbd>šipky</kbd> pohyb · <kbd>mezerník</kbd> skok · <kbd>F</kbd> nebo klik myší sek · <kbd>M</kbd> zvuk</p>
+  <p data-pro="klavesy"><kbd>W A S D</kbd> nebo <kbd>šipky</kbd> pohyb · <kbd>mezerník</kbd> skok · <kbd>F</kbd> nebo klik myší sek · <kbd>M</kbd> zvuk</p>
+  <p data-pro="dotyk">Levým palcem táhni, kam chceš jít. Pravým palcem skáčeš a sekáš.</p>
+  <p data-pro="ovladac">Levá páčka nebo kříž pohyb · spodní tlačítko skok · levé tlačítko sek</p>
+  <p><small>Jde to i s herním ovladačem. Připoj ho a něco na něm zmáčkni.</small></p>
   <button id="start" disabled>Poklop se probouzí…</button>
 </div>
+<div id="otoc">Otoč tablet na šířku</div>
+<div id="zoom" hidden>Obrazovka je přiblížená. Dej na ni dva prsty a stáhni je k sobě.</div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module" src="src/main.js"></script>
 </body>
