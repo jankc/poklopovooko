@@ -8,7 +8,7 @@ import { RYCHLOST, OKO, MECH } from './obr.js';
 import { LADENI } from './hra.js';
 import { oblekni } from './kulisy.js';
 import { postavKrajinu, MLHA, kStromu } from './krajina.js';
-import { hrdinka, duch as novyDuch, kostrc, oko as noveOko } from './postavy.js';
+import { luke, anabeth, duch as novyDuch, kostrc, oko as noveOko } from './postavy.js';
 import { sit, sum } from './telo.js';
 
 const SVETLO = { nebe: 1.15, mesic: 2.7, zapad: 0.85, tma: 0.38 }; // tma = kolik zbude, když svítí oko
@@ -148,8 +148,11 @@ export function vytvorPohled(platno, hra) {
     new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), scena);
   kuzel.castShadow = kuzel.receiveShadow = false;
   // --- hrdina ---
-  const { g: hrdina, trup, hlava, ruce, nohy, mec } = hrdinka();
-  scena.add(hrdina);
+  const postavy = { luke: luke(), anabeth: anabeth() };
+  let menu = true, vybrana, hrdina, trup, hlava, ruce, nohy, mec; // kterou postavou se hraje; v menu stojí obě vedle sebe
+  const vyber = kdo => { vybrana = kdo; ({ g: hrdina, trup, hlava, ruce, nohy, mec } = postavy[kdo]); };
+  vyber('luke');
+  for (const p of Object.values(postavy)) scena.add(p.g);
   const kruh = telo(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: 0x0b1018, transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false }), scena);
   kruh.rotation.x = -Math.PI / 2;
   kruh.castShadow = kruh.receiveShadow = false;
@@ -172,7 +175,7 @@ export function vytvorPohled(platno, hra) {
   const svisle = new THREE.Vector3(0, 1, 0);
   let sipkyFaze = 0;
   const lezlOd = new THREE.Vector3();
-  const svetylko = new THREE.PointLight(0xffe2b0, 0, 7, 1.2); // pod římsou by zelená hrdinka ve stínu listí zanikla
+  const svetylko = new THREE.PointLight(0xffe2b0, 0, 7, 1.2); // pod římsou by hrdina ve stínu listí zanikla
   scena.add(svetylko);
   let divej = null, vicka = 0.6, otres = 0, faze = 0, duchVelikost = 0, konecCas = 0, cas = 0, rozhledCas = 0, rozhledDoba = 0, rozhledMira = 0;
   const ODJEZD = 1.8, NAVRAT = 1.2; // jak dlouho kamera odjíždí na rozhled a vrací se
@@ -189,8 +192,31 @@ export function vytvorPohled(platno, hra) {
   addEventListener('resize', velikost);
   velikost();
 
+  // Menu: obě postavy stojí na chodidle čelem ke kameře, vybraná zvedne zbraň. Rozestup musí sedět s tlačítky v index.html.
+  const chodidlo = obr.cast.chodidloP, mistoVMenu = new THREE.Vector3(), celem = new THREE.Vector3();
+  function nastup(dt) {
+    celem.copy(posun).setY(0).normalize();
+    const y = chodidlo.worldToLocal(mistoVMenu.copy(h.poz)).y;
+    Object.entries(postavy).forEach(([kdo, p], i) => {
+      mistoVMenu.set(celem.z, 0, -celem.x).multiplyScalar(i ? 1 : -1).add(h.poz);
+      p.g.position.copy(chodidlo.localToWorld(chodidlo.worldToLocal(mistoVMenu).setY(y)));
+      p.g.rotation.set(0, Math.atan2(celem.x, celem.z), 0);
+      p.g.scale.set(1, 1 + 0.008 * Math.sin(cas * 2.4 + i), 1);
+      const s = p.zbrojna ? 1 : -1, ma = kdo === vybrana, k = 1 - Math.exp(-9 * dt);
+      p.zveda = (p.zveda ?? 0) + (ma - (p.zveda ?? 0)) * k;
+      p.ruce[p.zbrojna].rotation.set(-2.75 * p.zveda, 0, s * (0.12 + 0.35 * p.zveda));
+      p.ruce[1 - p.zbrojna].rotation.set(0, 0, -s * 0.14);
+      p.mec.rotation.x = p.naZadech ? 1.15 * (1 - p.zveda) : 0;
+      p.nohy.forEach(n => n.rotation.set(0, 0, 0)); p.trup.rotation.set(0, 0, 0);
+      p.hlava.rotation.set(0, 0, 0.04 * Math.sin(cas * 1.3 + i * 2));
+      p.mec.visible = true; if (p.naZadech) p.naZadech.visible = false;
+    });
+  }
+
   return {
-    kamera, posun,
+    kamera, posun, vyber, hraje: () => (menu ? '' : vybrana),
+    /** Konec menu: zůstane jen vybraná postava a kamera se vrátí za ni. */
+    zacni() { menu = false; for (const [kdo, p] of Object.entries(postavy)) p.g.visible = kdo === vybrana; },
     /** Vodorovný směr, kterým se kamera opravdu dívá — podle něj se čte páčka. */
     dopredu: v => v.copy(posun).setY(0).normalize().negate(),
 
@@ -300,13 +326,18 @@ export function vytvorPohled(platno, hra) {
           visi ? -3 : s * kmit, 0, visi ? s * 0.12 : h.stav === 'vzduch' ? s * 1.1 : s * 0.12);
       });
       const seka = h.sek > 0 ? 1 - h.sek / LADENI.sek : -1;
-      if (seka >= 0) ruce[1].rotation.set(-3 + 3.4 * seka, 0, 0.9 - 1.6 * seka);
+      const { naZadech, zbrojna } = postavy[vybrana];
+      if (seka >= 0) ruce[zbrojna].rotation.set(...(zbrojna ? [-3 + 3.4 * seka, 0, 0.9 - 1.6 * seka] : [-1.5, 0, -1.7 + 3 * seka])); // Anabeth shora, Luke naplocho zprava doleva
+      trup.rotation.y = seka >= 0 && !zbrojna ? 0.7 * seka - 0.35 : 0;
       mec.visible = !leze && !visi;
+      if (naZadech) { naZadech.visible = !mec.visible; mec.rotation.x = seka >= 0 ? 0 : 1.15; } // dlouhý meč nese špičkou dozadu, dolů by se zapíchl do země
       trup.rotation.z = hlava.rotation.z = h.omracen > 0 ? Math.sin(cas * 22) * 0.3 : 0;
       nohy.forEach((n, i) => { n.rotation.x = (i ? -1 : 1) * kmit * (1 - vytah) - (i ? 1.5 : 0.3) * Math.sin(Math.PI * vytah) + (leze ? -0.35 : 0) + (h.stav === 'vzduch' && !visi ? -0.35 : 0); });
       trup.rotation.x = vytah > 0 ? 0.45 * Math.sin(Math.PI * vytah) : h.stav === 'zem' ? Math.min(0.18, v * 0.025) : 0;
       const natah = h.stav === 'vzduch' && !visi ? Math.max(-0.08, Math.min(0.14, h.rych.y * 0.014)) : 0;
       hrdina.scale.set(1 - natah / 2, 1 + natah, 1 - natah / 2);
+
+      if (menu) nastup(dt);
 
       duchVelikost += ((visi ? 1 : 0) - duchVelikost) * (1 - Math.exp(-14 * dt));
       duch.visible = duchVelikost > 0.03;
@@ -318,7 +349,7 @@ export function vytvorPohled(platno, hra) {
       paprsek.set(pom.copy(h.poz).setY(h.poz.y + 0.5), new THREE.Vector3(0, -1, 0));
       paprsek.far = 40;
       const pod = leze ? null : paprsek.intersectObjects(kvadry.filter(k => !k.userData.p.pryc), false)[0];
-      kruh.visible = !!pod;
+      kruh.visible = !!pod && !menu;
       if (pod) kruh.position.copy(pod.point).setY(pod.point.y + 0.04);
 
       // oko sleduje hrdinu
@@ -392,6 +423,7 @@ export function vytvorPohled(platno, hra) {
         kamera.position.lerp(pom.copy(ZABER).applyAxisAngle(svisle, (rozhledCas / rozhledDoba - 0.5) * 0.5), s); // pomalu krouží kolem obra
         pohledNa.lerp(ZABER_CIL, s);
       }
+      if (menu) { kamera.position.copy(pom.copy(posun).setY(0).normalize()).multiplyScalar(4.6).add(h.poz); kamera.position.y += 1.5; pohledNa.copy(h.poz); pohledNa.y += 1; }
       if (divej) { const u = divej[2] ? h.poz : pom.set(0, 0, 0); kamera.position.set(...divej[0]).add(u); pohledNa.set(...divej[1]).add(u); }
       kamera.lookAt(pohledNa);
 

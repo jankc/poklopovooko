@@ -1,10 +1,11 @@
-// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac (server musí běžet)
+// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac|vyber (server musí běžet)
 // Hraje skutečnými klávesami, ukládá snímky do .kontrola/ a hlásí chyby konzole.
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const OUT = new URL('../.kontrola', import.meta.url).pathname;
-const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok', 'ipad', 'ovladac'];
+const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok', 'ipad', 'ovladac', 'vyber'];
+const POSTAVA = process.env.POSTAVA ?? 'anabeth'; // POSTAVA=luke zahraje scénu s Lukem
 const SCENA = process.argv[2]; // každá scéna má vlastní Chrome, takže můžou běžet zároveň
 if (!SCENY.includes(SCENA)) throw new Error('scéna: ' + SCENY.join(' | '));
 const PORT = 9224 + SCENY.indexOf(SCENA);
@@ -47,7 +48,7 @@ try {
   await cdp('Page.navigate', { url: 'http://127.0.0.1:8124/' });
   for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); // tělo se modeluje při načtení
   console.log('načteno za', await js('Math.round(performance.now())'), 'ms'); await cekej(500);
-  if (!['ipad', 'ovladac'].includes(SCENA)) { await js(`document.getElementById('start').click()`); await cekej(800); }
+  if (!['ipad', 'ovladac', 'vyber'].includes(SCENA)) { await js(`document.querySelector('[data-postava=${POSTAVA}]').click()`); await cekej(800); }
   // Postaví hrdinu na místo na stěně: část obra, strana (0 zády, 1 bok, 2 čelem) a [u, v, z].
   const postav = (cast, strana, u, v, z) => js(`(async () => { const { naStene } = await import('/src/obr.js'), { hra: { h, obr } } = ladeni;
     h.poz.copy(naStene(${strana} * Math.PI / 2, ${u}, ${v} + 0.1, ${z})).applyMatrix4(obr.cast.${cast}.matrixWorld);
@@ -67,9 +68,27 @@ try {
   const naLianu = () => js(`(({ hra: { h, obr } }) => { const l = obr.plochy.find(p => p.typ === 'liana' && p.cast.name === 'trup' && p.cil); h.stav = 'leze'; h.liana = l; h.na = null; h.lok.set(0, 0, -(l.pul.z + 0.4)); h.srazen = 0; bylo.length = 0; })(ladeni)`);
   const leze = `ladeni.hra.h.stav === 'leze' && ladeni.hra.h.lok.y > 0.5`;
   const FOTKY = {
+    async vyber() {
+      const vybran = kdo => `document.querySelector('[data-postava=${kdo}]').ariaPressed === 'true'`;
+      const znovu = async () => { await cdp('Page.navigate', { url: 'about:blank' }); await cdp('Page.navigate', { url: 'http://127.0.0.1:8124/' }); await cekej(300); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); await cekej(300); };
+      const hraje = kdo => `document.getElementById('panel').hidden && location.hash === '#${kdo}' && ladeni.pohled.hraje() === '${kdo}'`;
+      await cekej(900); await foto('70-vyber-luke'); await over('nejdřív je vybraný Luke', vybran('luke'));
+      await drz('ArrowRight', 60); await cekej(900); await foto('71-vyber-anabeth'); await over('šipka vybere Anabeth', vybran('anabeth'));
+      await drz('KeyA', 60); await cekej(100); await over('A vybere zpátky Luka', vybran('luke'));
+      for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: 60, y: 500, button: 'left', clickCount: 1 });
+      await rozmer(844, 390); await cekej(500); await foto('72-vyber-telefon'); await rozmer(1180, 820); await cekej(500); await foto('73-vyber-ipad'); await rozmer(1440, 900);
+      await cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await klavesa('keyUp', 'Enter'); await cekej(200); await over('Enter pustí Luka', hraje('luke'));
+      await cekej(500); await js('ladeni.pohled.preskoc()'); await cekej(1500); await foto('74-hraje-luke');
+      await js('ladeni.hra.cas = 1e5'); await dokud(`!document.getElementById('panel').hidden`, 12000); await cekej(200); await foto('75-konec');
+      await znovu();
+      const [x, y] = await js(`(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('[data-postava=anabeth]').getBoundingClientRect())`), mys = type => cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
+      await mys('mouseMoved'); await cekej(100); await over('najetí myší vybere Anabeth', vybran('anabeth')); await mys('mousePressed'); await mys('mouseReleased'); await cekej(200); await over('kliknutí ji pustí do hry', hraje('anabeth'));
+      await js('ladeni.hra.cas = 1e5'); await dokud(`!document.getElementById('panel').hidden`, 12000); await cekej(1700); await js(`document.getElementById('start').click()`); await cekej(1000); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni && ladeni.hra.cas === 0'); i++) await cekej(100);
+      await over('po „Ještě jednou" je předvybraná Anabeth', vybran('anabeth'));
+    },
     async ipad() {
       await sleduj(); await foto('50-ipad-menu'); await over('menu radí pro prst', `document.body.dataset.ovladani === 'dotyk'`);
-      await stredem(1, '#start'); await zvedni(1); await cekej(700); await foto('51-ipad-rozhled');
+      await stredem(1, '[data-postava=anabeth]'); await zvedni(1); await cekej(700); await foto('51-ipad-rozhled');
       await over('ťuknutí spustí hru', `document.getElementById('panel').hidden && ladeni.pohled.rozhlizi`);
       await stredem(1, '[data-dotyk=skok]'); await cekej(100); await zvedni(1); await cekej(300); await over('Skok rozhled nepřeskočí', 'ladeni.pohled.rozhlizi');
       await stredem(1, '#preskoc'); await zvedni(1); await cekej(1600); await over('Přeskočit ho ukončí', '!ladeni.pohled.rozhlizi');
@@ -90,7 +109,8 @@ try {
     },
     async ovladac() {
       const tl = (i, dolu) => js(`pad.buttons[${i}].pressed = ${dolu}`), packa = (x, y) => js(`pad.axes[0] = ${x}; pad.axes[1] = ${y}`), tukni = async i => { await tl(i, true); await cekej(80); await tl(i, false); };
-      await sleduj(); await tukni(9); await cekej(400); await foto('60-ovladac');
+      await sleduj(); await packa(0.9, 0); await cekej(100); await packa(0, 0); await over('páčka vybere Anabeth', `document.querySelector('[data-postava=anabeth]').ariaPressed === 'true'`);
+      await tukni(9); await cekej(400); await foto('60-ovladac');
       await over('Start pustí hru, a úvod přitom nepřeskočí', `document.getElementById('panel').hidden && ladeni.pohled.rozhlizi && document.body.dataset.ovladani === 'ovladac'`);
       await tukni(0); await cekej(1500); await over('skok rozhled nepřeskočí', 'ladeni.pohled.rozhlizi'); await tukni(9); await cekej(1600); await over('Start ho přeskočí', '!ladeni.pohled.rozhlizi');
       await mech(7, 600); await postav('pazeP', 0, -14.6, 3.7, 0); await cekej(500); await js('bylo.length = 0');
@@ -101,15 +121,22 @@ try {
       await mech(3, 500); await naLianu(); await tl(12, true); await cekej(300); await over('kříž leze po liáně', leze); await tl(12, false);
       await mech(9, 600); await foto('61-ovladac-zuby'); await drz('KeyA', 60); await over('po klávese se rady přepnou zpátky', `document.body.dataset.ovladani === 'klavesy'`);
       await js('ladeni.hra.cas = 1e5'); await dokud(`!document.getElementById('panel').hidden`, 12000);
-      await tukni(0); await cekej(300); await over('výsledek ťuknutí hned nezavře', 'ladeni.hra.konec'); await cekej(1500); await tukni(0); await cekej(1500); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni && !document.getElementById("start").disabled'); i++) await cekej(100); await over('na konci spustí novou hru', 'ladeni.hra.cas === 0 && !ladeni.hra.konec');
+      await tukni(0); await cekej(300); await over('výsledek ťuknutí hned nezavře', 'ladeni.hra.konec'); await cekej(1500); await tukni(0); await cekej(1500); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); await over('na konci spustí novou hru', 'ladeni.hra.cas === 0 && !ladeni.hra.konec');
     },
     async portret() {
       const z = async (jmeno, odkud, kam) => { await js(`ladeni.pohled.foto(${JSON.stringify([odkud, kam])})`); await cekej(350); await foto(jmeno); };
       await cekej(500); await js('ladeni.pohled.preskoc()'); await cekej(900);
       await z('30-portret', [60, 105, 215], [0, 74, 0]); await z('31-tvar', [16, 122, 62], [0, 126, 0]);
       await z('32-zada', [-70, 95, -190], [0, 72, 0]); await z('33-strom', [-20, 60, -60], [-125, 90, 400]);
-      await js('ladeni.pohled.foto([[1.6, 1.7, -3.6], [0, 1.1, 0], true])'); await cekej(300); await foto('34-hrdinka');
-      await js('ladeni.pohled.foto([[1.2, 1.6, 3.2], [0, 1.1, 0], true])'); await cekej(300); await foto('35-hrdinka-zepredu');
+      await js('ladeni.pohled.foto([[1.6, 1.7, -3.6], [0, 1.1, 0], true])'); await cekej(300); await foto('34-' + POSTAVA);
+      await js('ladeni.pohled.foto([[1.2, 1.6, 3.2], [0, 1.1, 0], true])'); await cekej(300); await foto('35-' + POSTAVA + '-zepredu');
+      // Švih zpomaleně, ať se dá vyfotit začátek, půlka a konec.
+      await js(`(({ hra }) => { const k = hra.krok; hra.krok = (dt, v) => k(dt * (hra.h.sek > 0 ? 0.08 : 1), v); })(ladeni); ladeni.pohled.foto([[1.4, 2.2, -4.2], [0, 1.1, 0], true])`); await klavesa('keyDown', 'KeyF');
+      for (const [i, kolik] of [0.27, 0.16, 0.05].entries()) { await dokud(`ladeni.hra.h.sek > 0 && ladeni.hra.h.sek < ${kolik}`, 6000); await foto(`36-${POSTAVA}-svih-${i}`); }
+      await klavesa('keyUp', 'KeyF');
+      // Na liáně zblízka: zbraň na zádech.
+      await mech(3, 300); await js('globalThis.bylo = []'); await naLianu(); await js('(p => ladeni.pohled.foto([[p.x * 3.6, 2, p.z * 3.6], [0, 1, 0], true]))(ladeni.pohled.posun.clone().setY(0).normalize())'); await cekej(500); await foto(`37-${POSTAVA}-leze`);
+      await js('(p => ladeni.pohled.foto([[p.x * 1.6 + p.z * 3, 1.6, p.z * 1.6 - p.x * 3], [0, 1, 0], true]))(ladeni.pohled.posun.clone().setY(0).normalize())'); await cekej(300); await foto(`37-${POSTAVA}-leze-bok`);
     },
     prulezBok: () => FOTKY.prulez(true),
     async prulez(zboku = false) { // prostup římsou zpomaleně: pod ní, v průlezu, vytažení, nahoře

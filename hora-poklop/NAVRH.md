@@ -9,7 +9,7 @@ boss i celý level.
 
 ## Rozhodnuto
 - Obr je level a na konci se **zachrání**, nezabíjí.
-- Jeden hráč. Vybere si Luka, nebo Anabeth.
+- Jeden hráč. Vybere si Luka, nebo Anabeth. Liší se jen vzhledem, zbraní a švihem, trasa je pro oba stejně těžká.
 - Všechno zadarmo. Poklop, postavy a strom se modelují výpočtem přímo v kódu, tvrdé předměty
   (meč, náhrobky, věž) v Scultě. Hýbe jimi kód. Kresby se nenahrávají do žádné služby na 3D modely.
 - Kamera se vede sama. Ovládání: pohyb, skok (podržením ve vzduchu plachtíš), sek.
@@ -74,6 +74,10 @@ s řasami, žluté a černé zuby, mech, dlouhé prsty, rozšířené nohy), zby
 Pohádkový soumrak: měsíc za kamerou, záře u stromu života, svítící houby, runy a oko.
 Strašidelné, ale milé. Žádná krev.
 
+**Postavy** mají společnou kostru (`kostra` v `src/postavy.js`), takže je hýbe stejná animace. Luke je na kresbě
+jen propiskou, barvy vybral uživatel: blond, modré tričko, béžové kalhoty. V menu stojí obě postavy na prvním mechu,
+rozestup v `nastup` (`src/pohled.js`) musí sedět s tlačítky v `index.html`. Volba zůstává v adrese (`#luke`).
+
 - `src/telo.js` — Poklopovo tělo jako funkce vzdálenosti. U trasy se přimkne ke kvádrům z pravidel,
   dál se smí vyklenout. Test hlídá, že kůže nezasahuje tam, kde hrdina stojí nebo leze.
 - `src/kulisy.js` — římsy, liány, zuby, kosti a srst. Úkryty musí vyplnit svůj kvádr, jinak by stín oka lhal.
@@ -103,4 +107,4 @@ Bot (`test/bot.js`) pozná, jestli se trasa dá vylézt. Obtížnost se ladí po
    Otázka, na kterou odpovídá: baví lézt po obrovi i bez grafiky?
 2. **Vzhled** — Poklop, krajina a Anabeth v celé trase. *Teď.*
    Otázka: stačí kvalita modelů?
-3. Luke a výběr postavy, Krkavčice, jízda na jelenovi.
+3. Luke a výběr postavy (hotovo), Krkavčice, jízda na jelenovi.

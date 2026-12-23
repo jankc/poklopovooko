@@ -116,7 +116,7 @@ function texty(ted) {
     : ted < doluDo ? 'Duch už neměl sílu a udržel tě až o kus níž.'
     : ted < hypnozaDo ? 'Oko tě zhypnotizovalo!' : hra.h.stav === 'duch' ? 'Mám tě!'
     : hra.mech === MECH.tlama ? radaTlama()
-    : hra.oko.stav !== 'klid' && hra.h.stav !== 'duch' ? (hra.oko.vidi ? 'Oko tě vidí! Honem do stínu!' : 'Jsi schovaný. Počkej, až zhasne.')
+    : hra.oko.stav !== 'klid' && hra.h.stav !== 'duch' ? (hra.oko.vidi ? 'Oko tě vidí! Honem do stínu!' : `Jsi ${POSTAVY[postava]}. Počkej, až zhasne.`)
     : RADY[hra.mech]).replace(/\{(\w+)\}/g, (_, co) => nazvy[co]).replace(' ()', '');
   if ($('rada').textContent !== rada) $('rada').textContent = rada;
   $('rada').style.opacity = rada ? 1 : 0;
@@ -137,23 +137,43 @@ function konec() {
   const pady = hra.pady === 0 ? 'bez jediného pádu' : `duch tě chytal ${hra.pady}×`;
   $('text').textContent = `Čas ${cas(hra.cas)}, ${pady}.`;
   $('start').textContent = 'Ještě jednou';
-  $('panel').style.background = '#10182744'; // ať je za nápisem vidět obr
+  $('start').hidden = false;
   $('panel').hidden = false;
   $('start').disabled = true; // kdo zrovna mačká skok nebo sek, ať si výsledek stihne přečíst
   setTimeout(() => { $('start').disabled = false; $('start').focus(); }, 1500);
 }
-$('start').addEventListener('click', () => {
-  zapniZvuk();
-  if (hra.konec) return location.reload(); // ponytail: nová hra = nové načtení, až bude co ukládat, přepsat
-  $('panel').hidden = true;
-  $('start').blur();
-  bezi = true;
-  document.body.classList.add('hraje');
-  pohled.rozhled(10, true);
-});
-$('start').textContent = 'Začít'; // tělo je vymodelované, může se hrát
-$('start').disabled = false;
-$('start').focus();
+// --- výběr postavy -----------------------------------------------------------
+const POSTAVY = { luke: 'schovaný', anabeth: 'schovaná' };
+const tlacitko = kdo => document.querySelector(`[data-postava=${kdo}]`);
+// Volba zůstává v adrese, takže po „Ještě jednou" je předvybraná.
+let postava = location.hash.slice(1) in POSTAVY ? location.hash.slice(1) : 'luke';
+function oznac(kdo) {
+  postava = kdo;
+  tlacitko(kdo).focus(); // samo zaostření nestačí, v neaktivním okně událost focus nepřijde
+  pohled.vyber(kdo);
+  for (const k in POSTAVY) tlacitko(k).ariaPressed = k === kdo;
+}
+for (const kdo in POSTAVY) {
+  const t = tlacitko(kdo);
+  t.addEventListener('focus', () => { if (postava !== kdo) oznac(kdo); });
+  t.addEventListener('pointerenter', () => oznac(kdo));
+  t.addEventListener('click', () => {
+    zapniZvuk();
+    oznac(kdo);
+    history.replaceState(null, '', '#' + kdo);
+    t.blur();
+    $('panel').hidden = $('vyber').hidden = true;
+    bezi = true;
+    document.body.classList.add('hraje');
+    pohled.zacni();
+    pohled.rozhled(10, true);
+  });
+}
+$('panel').addEventListener('click', () => { if (!$('vyber').hidden) oznac(postava); }); // klik vedle jmen by jinak sebral Enteru, koho má pustit
+$('start').addEventListener('click', () => location.reload()); // ponytail: nová hra = nové načtení, až bude co ukládat, přepsat
+$('start').hidden = true; // těla jsou vymodelovaná, může se vybírat
+$('vyber').hidden = false;
+oznac(postava);
 
 // --- smyčka ------------------------------------------------------------------
 // Na výšku je vidět jen úzký pruh, takže hra počká. Výzva k otočení je v index.html, jako v první hře.
@@ -166,7 +186,8 @@ function snimek(ted) {
   if (naVysku.matches) return requestAnimationFrame(snimek);
   const v = vstup();
   if (v.preskoc && bezi) pohled.preskoc();
-  if (v.potvrd && !$('panel').hidden) $('start').click(); // až po přeskočení, jinak by Start přeskočil i úvod, který právě pustil
+  if (!$('vyber').hidden && Math.abs(v.x) > 0.5) oznac(v.x < 0 ? 'luke' : 'anabeth');
+  if (v.potvrd && !$('panel').hidden) (hra.konec ? $('start') : tlacitko(postava)).click(); // až po přeskočení, jinak by Start přeskočil i úvod, který právě pustil
   document.body.classList.toggle('rozhled', bezi && pohled.rozhlizi);
   const hraje = bezi && !hra.konec && !pohled.rozhlizi, casPred = hra.cas;
   hra.rozhled = pohled.rozhlizi;

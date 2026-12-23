@@ -35,7 +35,7 @@ export function vytvorOvladani(platno) {
 
   addEventListener('keydown', e => {
     if (e.code === 'Escape') jednou.preskoc = true; // jen Escape: držená klávesa pohybu by rozhled hned utnula
-    if (!KLAVESY[e.code] || e.metaKey || e.ctrlKey || e.target.closest?.('button')) return; // zaostřené tlačítko si mezerník nechá
+    if (!KLAVESY[e.code] || e.metaKey || e.ctrlKey || (['Space', 'Enter'].includes(e.code) && e.target.closest?.('button'))) return; // zaostřené tlačítko si mezerník a Enter nechá
     e.preventDefault();
     cim('klavesy');
     if (!e.repeat) stiskni(e.code);

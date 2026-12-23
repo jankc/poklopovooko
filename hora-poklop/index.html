@@ -20,11 +20,21 @@
   #duch { color: #8fe67a; letter-spacing: .15em; }
   #vyska { position: absolute; left: 24px; top: 15%; height: 70%; width: 8px; border-radius: 4px; background: #101827a0; }
   #vyska i { position: absolute; left: 0; bottom: 0; width: 100%; border-radius: 4px; background: #8fd67a; }
-  #panel { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: .6em;
-    text-align: center; background: #101827a8; }
-  #panel[hidden] { display: none; }
-  h1 { font-size: 52px; margin: 0; line-height: 1.1; }
-  p { margin: 0; max-width: 34em; }
+  #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; gap: min(.5em, 1.6vh);
+    padding: 5vh 16px 4vh; box-sizing: border-box; text-align: center; text-shadow: 0 1px 6px #0b1220;
+    background: linear-gradient(#101827d8, #10182700 34%, #10182700 66%, #101827d8); }
+  [hidden] { display: none !important; }
+  body:not(.hraje) #hud { display: none; }
+  /* Výběr postavy: rozestup je v dílech výšky, aby tlačítka na každé obrazovce seděla pod postavami (viz nastup v pohled.js). */
+  #vyber { display: flex; gap: 6vh; }
+  #vyber button { width: 36vh; margin: 0; padding: .5em 0; background: #101827d0; color: #eef3fa; border: 3px solid #ffffff40; }
+  #vyber button[aria-pressed=true] { background: #8fd67a; color: #10210b; border-color: #fff; }
+  #vyber button:focus-visible { outline: 0; }
+  .mezera { flex: 1; }
+  #vyber[hidden] ~ p { display: none !important; } /* na konci hry už ovládání nikdo nečte */
+  @media (max-height: 500px) { #panel small { display: none; } } /* na telefonu by tlačítka zakryla postavám nohy */
+  h1 { font-size: min(52px, 11vh); margin: 0; line-height: 1.1; }
+  p { margin: 0; max-width: 60em; }
   kbd { background: #33435c; border-radius: 6px; padding: .1em .5em; font: inherit; }
   button { font: inherit; font-size: 22px; margin-top: .6em; padding: .6em 1.6em; border: 0; border-radius: 14px;
     background: #8fd67a; color: #10210b; cursor: pointer; }
@@ -69,12 +79,17 @@
 <button id="preskoc">Přeskočit</button>
 <div id="panel">
   <h1 id="nadpis">Hora jménem Poklop</h1>
-  <p id="text">Vylez obrovi až na hlavu a rozbij runy, než dojde ke stromu života.</p>
+  <p id="text">Vylez obrovi až na hlavu a rozbij runy, než dojde ke stromu života. Kdo se vydá na cestu?</p>
+  <div class="mezera"></div>
+  <div id="vyber" hidden>
+    <button data-postava="luke">Luke</button>
+    <button data-postava="anabeth">Anabeth</button>
+  </div>
+  <button id="start" disabled>Poklop se probouzí…</button>
   <p data-pro="klavesy"><kbd>W A S D</kbd> nebo <kbd>šipky</kbd> pohyb · <kbd>mezerník</kbd> skok · <kbd>F</kbd> nebo klik myší sek · <kbd>M</kbd> zvuk</p>
   <p data-pro="dotyk">Levým palcem táhni, kam chceš jít. Pravým palcem skáčeš a sekáš.</p>
   <p data-pro="ovladac">Levá páčka nebo kříž pohyb · spodní tlačítko skok · levé tlačítko sek</p>
   <p><small>Jde to i s herním ovladačem. Připoj ho a něco na něm zmáčkni.</small></p>
-  <button id="start" disabled>Poklop se probouzí…</button>
 </div>
 <div id="otoc">Otoč tablet na šířku</div>
 <div id="zoom" hidden>Obrazovka je přiblížená. Dej na ni dva prsty a stáhni je k sobě.</div>
