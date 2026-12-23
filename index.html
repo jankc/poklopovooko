@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Poklopovo oko – vyber si hru</title>
-<meta name="description" content="Dvě hry podle dětských kreseb: Poklopovo oko a Poklopovo oko se vrací.">
+<meta name="description" content="Dvě hry podle dětských kreseb: Poklopovo oko a Poklopovo oko vrací úder.">
 <link rel="icon" href="data:,">
 <style>
   /* Rozměry krabic se počítají z --s (šířka přebalu), ta se vejde na šířku i na výšku. Přebaly dělá tools/obaly.mjs. */
@@ -46,15 +46,15 @@
     <div class="stin"></div>
     <strong>Poklopovo oko</strong><span>Ubraň strom života. Pro 1–2 hráče.</span>
   </a>
-  <a class="dvd" href="poklopovo-oko-se-vraci/">
-    <div class="krabice"><div class="hrbet" aria-hidden="true"><span>POKLOPOVO OKO SE VRACÍ</span></div><div class="celo"><img src="obaly/vraci.webp" width="1000" height="1410" alt=""></div></div>
+  <a class="dvd" href="poklopovo-oko-vraci-uder/">
+    <div class="krabice"><div class="hrbet" aria-hidden="true"><span>POKLOPOVO OKO VRACÍ ÚDER</span></div><div class="celo"><img src="obaly/vraci.webp" width="1000" height="1410" alt=""></div></div>
     <div class="stin"></div>
-    <strong>Poklopovo oko se vrací</strong><span>Vylez na obra ve 3D. Pro 1 hráče.</span>
+    <strong>Poklopovo oko vrací úder</strong><span>Vylez na obra ve 3D. Pro 1 hráče.</span>
   </a>
 </main>
 <script type="module">
   // Odkazy fungují samy. Tohle jen přidá šipky a herní ovladač.
-  import { ctiOvladace } from './poklopovo-oko-se-vraci/src/ovladani.js';
+  import { ctiOvladace } from './poklopovo-oko-vraci-uder/src/ovladani.js';
   const hry = document.querySelectorAll('main a');
   const vyber = x => { if (x) hry[x < 0 ? 0 : 1].focus(); };
   addEventListener('keydown', e => vyber({ ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code]));

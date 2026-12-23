@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { vytvorHru, LADENI } from '../src/hra.js';
 import { vytvorObra, UKRYTY, MECH, ZADY, BOK, CELEM } from '../src/obr.js';
+import { BOJ } from '../src/boj.js';
 import { vytvorBota as bot, klid } from './bot.js';
 import { Vector3 } from '../vendor/three.core.js';
 
@@ -163,7 +164,7 @@ test('pěsti se dá uhnout ze stoje i půl vteřiny po zčervenání, kdo stojí
   for (const kde of ['zada', 'temeno']) for (const uteka of [true, false]) for (let podil = -0.92; podil < 0.93; podil += 0.23) {
     const hra = vytvorHru(), b = bot(hra), { h, obr, ruka } = hra;
     hra.naMech(MECH[kde]);
-    if (kde === 'temeno') { hra.runy[0].zije = false; for (const k of hra.kostrci) k.zije = false; }
+    if (kde === 'temeno') Object.assign(hra.krkavcice, { stav: 'pest', kolo: 3 });
     const p = obr[kde], L = LADENI.ruka, v = new Vector3(), mistne = () => v.copy(h.poz).applyMatrix4(p.inv);
     h.poz.set(podil * p.pul.x, p.pul.y + 0.1, 0).applyMatrix4(p.m); h.opora = h.poz.y;
     let rana = false, smer = 0;
@@ -180,6 +181,106 @@ test('pěsti se dá uhnout ze stoje i půl vteřiny po zčervenání, kdo stojí
     assert.equal(ruka.stav, 'lezi');
     assert.equal(rana, !uteka, `${kde} ${podil.toFixed(2)}, utíká ${uteka}`);
   }
+});
+
+// Postaví hrdinu na temeno `x, z` a Krkavčici těsně před útok v daném kole.
+function souboj(kolo, utok, x = -6, z = 2) {
+  const hra = vytvorHru(), b = bot(hra), { h, obr, krkavcice: k } = hra;
+  hra.naMech(MECH.temeno); b.cekejNaZem(); b.krok();
+  h.poz.set(x, obr.temeno.pul.y + 0.05, z).applyMatrix4(obr.temeno.m);
+  Object.assign(k, { stav: 'kouzli', cas: 0, kolo, utok });
+  k.poz.set(11, BOJ.vyska, 0);
+  hra.runy.forEach((r, i) => { r.zije = i >= kolo - 1; });
+  const vyska = new Vector3(), dal = () => vyska.copy(h.poz).setY(h.poz.y + 1).applyMatrix4(obr.temeno.inv).setY(vyska.y - obr.temeno.pul.y).distanceTo(k.koule.poz);
+  return { hra, b, k, dal };
+}
+
+test('Krkavčičinu kouli jde odpálit s rezervou aspoň půl vteřiny, a kdo jen stojí, dostane', t => {
+  const okna = [];
+  for (const kolo of [1, 2, 3]) {
+    let dobre = 0;
+    for (let kdy = 0; kdy < 180; kdy += 2) { // zkusí seknout jen jednou, v různou chvíli po hodu
+      const { hra, b, k } = souboj(kolo, 'koule');
+      while (!k.koule.zije) b.krok();
+      let odpalil = false;
+      for (let i = 0; i < 240 && k.koule.zije && !k.koule.zpet; i++) { b.krok({ sek: i === kdy }); odpalil ||= hra.udalosti.includes('odpal'); }
+      if (odpalil) dobre++; else assert.equal(hra.sily, LADENI.duch.sily - 1, 'kdo netrefil, přijde o jednu sílu');
+    }
+    okna.push((dobre / 30).toFixed(2));
+    assert.ok(dobre / 30 >= 0.45, `kolo ${kolo}: okno ${dobre / 30} s`);
+  }
+  t.diagnostic('okna na odpal: ' + okna.join(' ') + ' s');
+});
+
+test('kouli se dá i uhnout během do strany', () => {
+  for (const kolo of [1, 2, 3]) for (const x of [-1, 1]) {
+    const { hra, b, k, dal } = souboj(kolo, 'koule', -6, 0);
+    while (!k.koule.zije) b.krok();
+    let kroku = 0; // čeká, až je koule osm metrů daleko, a teprve pak uteče
+    for (let i = 0; i < 300 && k.koule.zije; i++) b.krok({ x: (dal() < 8 || kroku) && kroku++ < 75 ? x : 0 });
+    assert.deepEqual([hra.sily, hra.pady], [LADENI.duch.sily, 0], `kolo ${kolo}, směr ${x}`);
+  }
+});
+
+test('kouli Krkavčice v každém kole vrátí o jednou víckrát, pak spadne', () => {
+  for (const kolo of [1, 2, 3]) {
+    const { hra, b, k, dal } = souboj(kolo, 'koule');
+    let vratila = 0;
+    for (let i = 0; i < 1200 && k.stav !== 'omracena'; i++) { b.krok({ sek: k.koule.zije && !k.koule.zpet && dal() < 2.4 }); if (hra.udalosti.includes('vratila')) vratila++; }
+    assert.equal(k.stav, 'omracena'); assert.equal(vratila, kolo - 1); assert.equal(hra.sily, LADENI.duch.sily);
+  }
+});
+
+test('vlnu jde přeskočit s rezervou aspoň půl vteřiny, a kdo stojí, dostane', t => {
+  let dobre = 0;
+  for (let kdy = 0; kdy < 180; kdy += 2) {
+    const { hra, b, k } = souboj(2, 'vlna');
+    while (!k.vlna.zije) b.krok();
+    for (let i = 0; i < 240 && k.vlna.zije; i++) b.krok({ skok: i === kdy, drzi: i >= kdy && i < kdy + 12 });
+    if (hra.sily === LADENI.duch.sily) dobre++;
+  }
+  assert.ok(dobre < 90, 'bez skoku ve správnou chvíli vlna zasáhne');
+  assert.ok(dobre / 30 >= 0.5, `okno ${dobre / 30} s`);
+  t.diagnostic(`okno na skok: ${(dobre / 30).toFixed(2)} s`);
+});
+
+test('jedno seknutí rozbije jednu runu a letící Krkavčici meč neublíží', () => {
+  const { hra, b, k } = souboj(1, 'koule', 11, 0); // hrdina stojí rovnou pod ní
+  Object.assign(k, { stav: 'leti', cas: 0 }); k.od.copy(k.poz); k.kam.copy(k.poz);
+  for (let i = 0; i < 60; i++) b.krok({ sek: true });
+  assert.equal(hra.runy.filter(r => r.zije).length, 3);
+  Object.assign(k, { stav: 'omracena', cas: 0 }); k.koule.zije = false; k.poz.set(11, 0, 0); k.od.copy(k.poz); k.kam.copy(k.poz);
+  for (let i = 0; i < 60; i++) b.krok({ sek: true });
+  assert.equal(hra.runy.filter(r => r.zije).length, 2);
+});
+
+test('k omráčené Krkavčici se dá doběhnout z kteréhokoli rohu a ještě zbude vteřina', t => {
+  let nejdyl = 0;
+  for (const [kx, kz] of [[11, 0], [9, 8], [9, -7], [-2, 10], [-2, -10]]) for (const x of [-12, 12]) for (const z of [-12.6, 12.6]) {
+    const { hra, b, k } = souboj(1, 'koule', x, z), p = hra.obr.temeno, v = new Vector3();
+    Object.assign(k, { stav: 'omracena', cas: 0 }); k.poz.set(kx, 0, kz); k.od.copy(k.poz); k.kam.copy(k.poz);
+    let i = 0;
+    for (; hra.runy[0].zije && i < 600; i++) { const q = b.pakaKe(v.set(kx, p.pul.y, kz).applyMatrix4(p.m)); b.krok({ x: q.x, y: q.y, sek: q.d < 2.5 }); }
+    nejdyl = Math.max(nejdyl, i / 60);
+  }
+  assert.ok(nejdyl < BOJ.omracena - 1, `${nejdyl} s`);
+  t.diagnostic(`okno na doběhnutí: nejdelší cesta ${nejdyl.toFixed(1)} z ${BOJ.omracena} s`);
+});
+
+test('kolo oživí jen kostrče na temeni', () => {
+  const { hra, b, k } = souboj(1, 'koule');
+  for (const q of hra.kostrci) q.zije = false;
+  Object.assign(k, { stav: 'zasazena', cas: 0 });
+  for (let i = 0; i < 60 * 3; i++) b.krok();
+  assert.deepEqual(hra.kostrci.map(q => q.zije && !q.kolo).filter(Boolean), []);
+  assert.equal(hra.kostrci.filter(q => q.zije).length, 2);
+});
+
+test('kdo v souboji jen stojí, nevyhraje, ale o mech ani o rozbité runy nepřijde', () => {
+  const { hra, b, k } = souboj(2, 'koule', 0, 2);
+  for (let i = 0; i < 120 * 60; i++) b.krok();
+  assert.ok(!hra.konec && hra.pady > 1);
+  assert.deepEqual([hra.mech, k.kolo, hra.runy.filter(r => r.zije).length], [MECH.temeno, 2, 2]);
 });
 
 test('kamení: kdo leze rovně, dostane, a kdo uhýbá, projde', () => {

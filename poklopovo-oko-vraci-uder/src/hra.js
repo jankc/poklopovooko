@@ -2,6 +2,7 @@
 // Nekreslí a nečte klávesy, takže jde celá odehrát testem v node.
 import { Vector3, Matrix4 } from '../vendor/three.core.js';
 import { vytvorObra, PEST, OKO, MECH } from './obr.js';
+import { vytvorBoj } from './boj.js';
 
 export const LADENI = {
   beh: 6.5, plachteni: 9, lezeni: 4.4, prulez: 5, vytah: 0.42, // průlezem leze o něco rychleji, pak se vytáhne na římsu
@@ -9,7 +10,7 @@ export const LADENI = {
   skok: 10.8, tihaNahoru: 24, tihaDolu: 32, padMax: 26, klesani: 2.1, klesaniNadMechem: 6,
   kojot: 0.13, zasoba: 0.14,      // odpustí skok chvíli po hraně i chvíli před dopadem
   sek: 0.32, dosah: 2.3,          // jak dlouho seknutí trvá a kam dosáhne
-  limit: 1200,                    // za kolik vteřin dojde Poklop ke stromu života
+  limit: 1350,                    // za kolik vteřin dojde Poklop ke stromu života
   drobeni: 0.9, dorust: 3.5,      // za jak dlouho se sláma pod nohama utrhne a kdy zas naroste
   // Na zubech oko v klidu spí, na přeskok na další zelené místo je čas akorát.
   oko: { klid: { paze: 2.4, tvar: 2.2 }, varovani: 1.1, diva: 1.7, vydrz: 0.4 },
@@ -41,16 +42,17 @@ export function vytvorHru() {
   for (const p of drobive) p.cas = 0;
 
   // Kostrči přecházejí po římse; poloha je v souřadnicích té římsy, od `kde` se vzdálí nejvýš o `dal`.
-  const kostrc = (p, kde, dal = p.pul.x) => ({ p, kde, dal, poz: new Vector3(), smer: 1, zije: true, omracen: 0 });
+  // Ty na temeni vyčaruje až Krkavčice v kole `kolo`.
+  const kostrc = (p, kde, dal = p.pul.x, kolo = 0) => ({ p, kde, dal, kolo, poz: new Vector3(), smer: 1, zije: true, omracen: 0 });
   const predlokti = obr.plochy.find(p => p.cast === obr.cast.predloktiP && p.typ === 'telo');
   const kostrci = [
     kostrc(obr.pas, -5, 3), kostrc(obr.pas, 0, 3), kostrc(obr.pas, 3, 3), // u houpačky nečekají, aby se dalo dopadnout
     kostrc(predlokti, 6, 4), kostrc(predlokti, -13, 3),
-    kostrc(obr.temeno, -9), kostrc(obr.temeno, 0), kostrc(obr.temeno, 6), kostrc(obr.temeno, 11),
+    ...[[-10, 2], [10, 2], [0, 3]].map(([x, kolo]) => kostrc(obr.temeno, x, undefined, kolo)),
   ];
-  // Krkavčiny runy drží Poklopa v hypnóze. Kdo je všechny rozseká, vyhrál.
-  const runy = [[-11, 8], [11, 8], [0, 1]].map(([x, z]) => ({ poz: new Vector3(x, obr.temeno.mistni.elements[13] + 0.35, z), zije: true }));
-  const ozivKostrce = () => { for (const k of kostrci) { k.zije = true; k.omracen = 0; k.poz.set(k.kde, k.p.pul.y, 0); } };
+  // Krkavčiny runy drží Poklopa v hypnóze a ji samu chrání. Každé kolo souboje jednu rozbije.
+  const runy = [1, 2, 3].map(() => ({ zije: true }));
+  const ozivKostrce = () => { for (const k of kostrci) { k.zije = !k.kolo; k.omracen = 0; k.poz.set(k.kde, k.p.pul.y, 0); } };
   ozivKostrce();
   const kameny = liany.filter(l => l.kameny).flatMap(l => Array.from({ length: 3 }, () => ({ l, poz: new Vector3(), zije: false })));
 
@@ -144,7 +146,8 @@ export function vytvorHru() {
     hra.oko.stav = 'klid'; hra.oko.cas = hra.oko.zasah = 0;
     // Unavený duch hrdinu udrží až o mech níž a tam zas trochu sebere sílu. Na chodidle není o co přijít.
     const unaven = hra.mech > 0 && hra.sily === 0;
-    if (unaven) { hra.mech--; hra.sily = 1; hra.udalosti.push('dolu'); } else if (hra.mech) hra.sily--;
+    if (unaven && hra.mech === MECH.temeno) hra.sily = LADENI.duch.sily; // souboj se opakuje jen od začátku kola
+    else if (unaven) { hra.mech--; hra.sily = 1; hra.udalosti.push('dolu'); } else if (hra.mech) hra.sily--;
     hra.trasa = uzelMechu(hra.mech);
     // Čím dál to má, tím déle letí.
     presun('duch', 1.7, null);
@@ -213,22 +216,9 @@ export function vytvorHru() {
     }
   }
 
-  function runyKrok() {
-    if (hra.mech < MECH.temeno || h.sek <= 0) return;
-    a.copy(h.poz); obr.cast.hlava.worldToLocal(a);
-    for (const r of runy) if (r.zije && Math.hypot(a.x - r.poz.x, a.z - r.poz.z) < LADENI.dosah && Math.abs(a.y - r.poz.y) < 2.5) {
-      r.zije = false;
-      hra.udalosti.push('runa');
-      if (!runy.some(q => q.zije)) {
-        hra.konec = true; hra.udalosti.push('cil');
-        for (const k of kostrci) k.zije = false; // kouzlo pominulo, rozpadnou se
-      }
-    }
-  }
-
-  // Pěst buší po zádech jako po bleše: zaměří se, zastaví a teprve pak dopadne. Na temeni se
-  // Poklop začne bušit do vlastní hlavy, jakmile přijde o první runu, a rozdrtí i kostrče.
-  const busi = () => h.na === obr.zada ? obr.zada : h.na === obr.temeno && !hra.konec && runy.some(q => !q.zije) ? obr.temeno : null;
+  // Pěst buší po zádech jako po bleše: zaměří se, zastaví a teprve pak dopadne. Na temeni
+  // mu to poručí Krkavčice, takže se buší do vlastní hlavy a rozdrtí i její kostrče.
+  const busi = () => h.na === obr.zada ? obr.zada : h.na === obr.temeno && !hra.konec && hra.krkavcice.stav === 'pest' ? obr.temeno : null;
   function rukaKrok(dt) {
     const r = hra.ruka, L = LADENI.ruka, cil = obr.ruka, kde = busi();
     r.cas += dt;
@@ -307,6 +297,8 @@ export function vytvorHru() {
     if (o.zasah > L.vydrz) { hra.udalosti.push('hypnoza'); spadl(); }
   }
 
+  hra.krkavcice = vytvorBoj(hra, { sily: LADENI.duch.sily, odhod, spadl });
+
   const skoc = () => {
     // Skok si nese rychlost toho, z čeho se odrazil — jinak by chodidlo hrdinovi ujelo.
     h.rych.y = LADENI.skok + Math.max(-1, Math.min(2, h.unos.y));
@@ -347,7 +339,7 @@ export function vytvorHru() {
       kamenyKrok(dt);
       rukaKrok(dt);
       kostrciKrok(dt);
-      runyKrok();
+      hra.krkavcice.krok(dt);
       okoKrok(dt);
     }
 

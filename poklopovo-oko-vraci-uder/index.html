@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>Poklopovo oko se vrací</title>
+<title>Poklopovo oko vrací úder</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3444; color: #eef3fa;
     font: 600 18px/1.45 ui-rounded, system-ui, sans-serif;
@@ -15,11 +15,18 @@
     max-width: 34em; padding: .5em 1em; border-radius: 12px; background: #101827b8; transition: opacity .4s; }
   #misto { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); font-size: 44px;
     opacity: 0; transition: opacity .5s; }
-  #cas { position: absolute; right: 24px; top: 20px; font-variant-numeric: tabular-nums; }
+  #cas { position: absolute; right: calc(80px + env(safe-area-inset-right)); top: 20px; font-variant-numeric: tabular-nums; }
   #sily { position: absolute; left: 24px; top: 20px; }
   #duch { color: #8fe67a; letter-spacing: .15em; }
+  #boss { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); font-size: 24px; white-space: nowrap; }
+  #boss span { color: #c79bff; letter-spacing: .15em; margin-left: .3em; }
   #vyska { position: absolute; left: 24px; top: 15%; height: 70%; width: 8px; border-radius: 4px; background: #101827a0; }
   #vyska i { position: absolute; left: 0; bottom: 0; width: 100%; border-radius: 4px; background: #8fd67a; }
+  #pozastav { display: none; position: fixed; right: calc(16px + env(safe-area-inset-right)); top: 10px; width: 48px; height: 48px; margin: 0; padding: 0; background: #101827b8; color: #eef3fa; letter-spacing: .12em; text-indent: .12em; }
+  .hraje #pozastav { display: block; }
+  #pauza { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #101827d8; }
+  #pauza button, #pauza a { box-sizing: border-box; width: 12em; margin: 0; padding: .6em; border-radius: 14px; background: #33435c; color: #eef3fa; font-size: 22px; text-align: center; text-decoration: none; }
+  #pauza :focus { background: #8fd67a; color: #10210b; outline: 0; }
   #panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; gap: min(.5em, 1.6vh);
     padding: 5vh 16px 4vh; box-sizing: border-box; text-align: center; text-shadow: 0 1px 6px #0b1220;
     background: linear-gradient(#101827d8, #10182700 34%, #10182700 66%, #101827d8); }
@@ -57,7 +64,7 @@
   #dotyk [data-dotyk=skok] { right: calc(32px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 112px; height: 112px; font-size: 22px; }
   #dotyk [data-dotyk=sek] { right: calc(152px + env(safe-area-inset-right)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 84px; height: 84px; }
   [data-ovladani=dotyk] #rada { width: max-content; max-width: min(34em, 100vw - 560px); }
-  .rozhled[data-ovladani=dotyk] #preskoc { display: block; position: fixed; right: 24px; top: 56px; margin: 0; font-size: 18px; }
+  .rozhled[data-ovladani=dotyk] #preskoc { display: block; position: fixed; right: 24px; top: 72px; margin: 0; font-size: 18px; }
   #otoc { display: none; position: fixed; inset: 0; place-content: center; text-align: center; background: #101827f5; font-size: 24px; }
   @media (pointer: coarse) and (orientation: portrait) { #otoc { display: grid; } }
   #zoom { position: fixed; inset: 0 0 auto; padding: .5em; text-align: center; background: #c9342ae8; }
@@ -71,6 +78,7 @@
   <div id="vyska"><i></i></div>
   <div id="sily">Duch <span id="duch" role="img"></span></div>
   <div id="cas"></div>
+  <div id="boss" hidden>Krkavčice<span aria-hidden="true"></span></div>
   <div id="misto" role="status"></div>
   <div id="rada" role="status"></div>
 </div>
@@ -80,9 +88,16 @@
   <span data-dotyk="skok">Skok</span>
 </div>
 <button id="preskoc">Přeskočit</button>
+<button id="pozastav" aria-label="Pozastavit hru" tabindex="-1">II</button>
+<div id="pauza" role="dialog" aria-modal="true" aria-labelledby="pauza-nadpis" hidden>
+  <h1 id="pauza-nadpis">Pauza</h1>
+  <button id="pokracuj">Pokračovat</button>
+  <button id="znovu">Začít znovu</button>
+  <a href="../">Jiná hra</a>
+</div>
 <div id="panel">
   <a class="zpet" href="../">← Jiná hra</a>
-  <h1 id="nadpis">Poklopovo oko se vrací</h1>
+  <h1 id="nadpis">Poklopovo oko vrací úder</h1>
   <p id="text">Vylez obrovi až na hlavu a rozbij runy, než dojde ke stromu života. Kdo se vydá na cestu?</p>
   <div class="mezera"></div>
   <div id="vyber" hidden>
@@ -90,9 +105,9 @@
     <button data-postava="anabeth">Anabeth</button>
   </div>
   <button id="start" disabled>Poklop se probouzí…</button>
-  <p data-pro="klavesy"><kbd>W A S D</kbd> nebo <kbd>šipky</kbd> pohyb · <kbd>mezerník</kbd> skok · <kbd>F</kbd> nebo klik myší sek · <kbd>M</kbd> zvuk</p>
+  <p data-pro="klavesy"><kbd>W A S D</kbd> nebo <kbd>šipky</kbd> pohyb · <kbd>mezerník</kbd> skok · <kbd>F</kbd> nebo klik myší sek · <kbd>P</kbd> pauza · <kbd>M</kbd> zvuk</p>
   <p data-pro="dotyk">Levým palcem táhni, kam chceš jít. Pravým palcem skáčeš a sekáš.</p>
-  <p data-pro="ovladac">Levá páčka nebo kříž pohyb · spodní tlačítko skok · levé tlačítko sek</p>
+  <p data-pro="ovladac">Levá páčka nebo kříž pohyb · spodní tlačítko skok · levé tlačítko sek · Start pauza</p>
   <p><small>Jde to i s herním ovladačem. Připoj ho a něco na něm zmáčkni.</small></p>
 </div>
 <div id="otoc">Otoč tablet na šířku</div>

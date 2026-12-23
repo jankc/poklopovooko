@@ -34,7 +34,8 @@ export function vytvorOvladani(platno) {
   const ma = co => [...drzene].some(k => KLAVESY[k] === co);
 
   addEventListener('keydown', e => {
-    if (e.code === 'Escape') jednou.preskoc = true; // jen Escape: držená klávesa pohybu by rozhled hned utnula
+    if (e.code === 'KeyP' && !e.repeat) jednou.pauza = true;
+    if (e.code === 'Escape' && !e.repeat) jednou.preskoc = true; // jen Escape: držená klávesa pohybu by rozhled hned utnula
     if (!KLAVESY[e.code] || e.metaKey || e.ctrlKey || (['Space', 'Enter'].includes(e.code) && e.target.closest?.('button, a'))) return; // zaostřené tlačítko nebo odkaz si mezerník a Enter nechá
     e.preventDefault();
     cim('klavesy');
@@ -80,7 +81,7 @@ export function vytvorOvladani(platno) {
   addEventListener('blur', pustVse);
   document.addEventListener('visibilitychange', pustVse);
 
-  /** Jednou za snímek. skok, sek, preskoc a potvrd platí jen v tom snímku, kdy přišly; drzi, dokud se skok drží. */
+  /** Jednou za snímek. skok, sek, preskoc, pauza a potvrd platí jen v tom snímku, kdy přišly; drzi, dokud se skok drží. */
   return function precti() {
     const byl = pad, j = jednou;
     pad = ctiOvladace(navigator.getGamepads?.() ?? []);
@@ -89,6 +90,6 @@ export function vytvorOvladani(platno) {
     const novy = co => pad[co] && !byl[co];
     const smer = [smerPacky(ma('p') - ma('l'), ma('n') - ma('d')), smerPacky(tah.x, tah.y), pad].find(s => s.x || s.y) ?? pad;
     return { x: smer.x, y: smer.y, drzi: ma('skok') || pad.skok, skok: !!j.skok || novy('skok'), sek: !!j.sek || novy('sek'),
-      preskoc: !!j.preskoc || novy('start'), potvrd: novy('skok') || novy('start') };
+      preskoc: !!j.preskoc || novy('start'), pauza: !!j.pauza, potvrd: novy('skok') || novy('start') };
   };
 }

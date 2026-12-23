@@ -8,7 +8,8 @@ import { RYCHLOST, OKO, MECH } from './obr.js';
 import { LADENI } from './hra.js';
 import { oblekni } from './kulisy.js';
 import { postavKrajinu, MLHA, kStromu } from './krajina.js';
-import { luke, anabeth, duch as novyDuch, kostrc, oko as noveOko } from './postavy.js';
+import { luke, anabeth, duch as novyDuch, kostrc, krkavcice, oko as noveOko } from './postavy.js';
+import { BOJ } from './boj.js';
 import { sit, sum } from './telo.js';
 
 const SVETLO = { nebe: 1.15, mesic: 2.7, zapad: 0.85, tma: 0.38 }; // tma = kolik zbude, když svítí oko
@@ -83,8 +84,24 @@ export function vytvorPohled(platno, hra) {
     return { k, g, nohy, ruce };
   });
   const fialova = latka(0x9a6cff, { emissive: 0x7a3dff, emissiveIntensity: 1.7, roughness: 0.2, flatShading: true });
+  // Krkavčice, její koule a vlna žijí v souřadnicích temene a výška se měří od trávy.
+  const boj = hra.krkavcice, temeno = new THREE.Group(), krk = krkavcice();
+  obr.temeno.mistni.decompose(temeno.position, temeno.quaternion, temeno.scale);
+  temeno.position.y += obr.temeno.pul.y;
+  obr.temeno.cast.add(temeno.add(krk.g));
+  krk.g.scale.setScalar(2.3); krk.g.position.copy(boj.poz); krk.g.rotation.order = 'YXZ';
+  const kouzlo = (geo, color, opacity) => { const t = telo(geo, new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), temeno); t.castShadow = t.receiveShadow = false; return t; };
+  const stit = kouzlo(new THREE.IcosahedronGeometry(3.3, 3), 0x9a5cff, 0.1); // dokud ho má, meč jí neublíží
+  const koule = kouzlo(new THREE.IcosahedronGeometry(0.42, 2), 0xffffff, 1), zareKoule = new THREE.Sprite(new THREE.SpriteMaterial({ map: krajina.zare, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  zareKoule.scale.setScalar(3.6); koule.add(zareKoule); koule.visible = false;
+  // Vlna je svítící zídka po zemi: je na ní vidět, že se musí přeskočit.
+  const vlna = kouzlo(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0), 0xb070ff, 0.75), P = vlna.geometry.attributes.position;
+  vlna.geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: P.count }, (_, i) => Array(3).fill(P.getY(i) > 0.5 ? 0.08 : 1)).flat(), 3));
+  vlna.material.vertexColors = true; vlna.visible = false;
+  const hvezdy = Array.from({ length: 4 }, () => { const t = kouzlo(new THREE.OctahedronGeometry(0.2), 0xffe060, 1); t.visible = false; return t; });
   const runy = hra.runy.map(r => {
-    const t = telo(new THREE.OctahedronGeometry(0.62, 0).scale(0.75, 1.5, 0.75), fialova, obr.cast.hlava, r.poz.x, r.poz.y + 1.2, r.poz.z);
+    const t = telo(new THREE.OctahedronGeometry(0.62, 0).scale(0.75, 1.5, 0.75), fialova, temeno);
+    t.scale.setScalar(0.62);
     for (const [q, u] of [[1, 0.5], [0.8, -0.7]]) telo(new THREE.TorusGeometry(q, 0.045, 6, 40).rotateX(Math.PI / 2 + u), fialova, t).castShadow = false;
     return { r, t };
   });
@@ -165,7 +182,7 @@ export function vytvorPohled(platno, hra) {
     const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: krajina.zare, color: 0x9a93b8, transparent: true, depthWrite: false }));
     t.visible = false;
     scena.add(t);
-    return { t, vek: 9, smer: new THREE.Vector3() };
+    return { t, vek: 9, maly: 1, smer: new THREE.Vector3() };
   });
   let dalsi = 0;
 
@@ -177,7 +194,8 @@ export function vytvorPohled(platno, hra) {
   const lezlOd = new THREE.Vector3();
   const svetylko = new THREE.PointLight(0xffe2b0, 0, 7, 1.2); // pod římsou by hrdina ve stínu listí zanikla
   scena.add(svetylko);
-  let divej = null, vicka = 0.6, otres = 0, faze = 0, duchVelikost = 0, konecCas = 0, cas = 0, rozhledCas = 0, rozhledDoba = 0, rozhledMira = 0;
+  const ODFUK = 4.2; // tak dlouho kamera na konci kouká za Krkavčicí, než ukáže celého obra
+  let divej = null, vicka = 0.6, otres = 0, faze = 0, duchVelikost = 0, konecCas = -ODFUK, cas = 0, rozhledCas = 0, rozhledDoba = 0, rozhledMira = 0;
   const ODJEZD = 1.8, NAVRAT = 1.2; // jak dlouho kamera odjíždí na rozhled a vrací se
   const ZABER = new THREE.Vector3(-105, 128, -190), ZABER_CIL = new THREE.Vector3(-48, 78, 60), pohledNa = new THREE.Vector3();
   const osa = new THREE.Vector3(), sluncePosun = new THREE.Vector3(-33, 72, -60), matice = new THREE.Matrix4(), barva = new THREE.Color();
@@ -213,6 +231,54 @@ export function vytvorPohled(platno, hra) {
     });
   }
 
+  // Krkavčice: postoj podle toho, co zrovna dělá. Po výhře ji Poklop odfoukne.
+  const smerTemene = new THREE.Matrix3(), hrdinaTam = new THREE.Vector3(), vitr = new THREE.Vector3(), odfuk = new THREE.Vector3();
+  let bojMira = 0, uvodMira = 0, fuk = 0;
+  function carodejka(dt) {
+    const { stav, cas: kdy, utok, poz } = boj, { g, ruce: kr, nohy: kn, hlava: kh, trup: kt } = krk, k = 1 - Math.exp(-9 * dt);
+    const dole = stav === 'omracena', vyhra = hra.konec && !hra.prohra;
+    temeno.worldToLocal(hrdinaTam.copy(h.poz));
+    if (vyhra) { // nejdřív se zapotácí, pak letí pryč od kamery, až z ní zbude jiskra
+      fuk += dt;
+      if (fuk < 1.3) { vitr.copy(posun).setY(0).normalize().negate().applyAxisAngle(svisle, 0.35).setY(0.42).transformDirection(matice.copy(temeno.matrixWorld).invert()); odfuk.copy(poz); odfuk.y += Math.min(1, fuk) * 1.5; }
+      else odfuk.addScaledVector(vitr, Math.min(40, 9 + 14 * (fuk - 1.3)) * dt);
+      g.position.copy(odfuk);
+      g.rotation.x = fuk < 1.3 ? 0.25 * Math.sin(cas * 25) : g.rotation.x + 9 * dt;
+      g.visible = fuk < 4.6;
+      if (fuk > 0.5 && fuk < 4.4) for (let i = 0; i < 2; i++) { // Poklopův dech
+        const p = prach[dalsi++ % prach.length];
+        p.vek = 0.9; p.maly = 0.16; p.smer.copy(vitr).transformDirection(temeno.matrixWorld).multiplyScalar(6);
+        p.t.position.copy(temeno.localToWorld(pom.copy(odfuk).addScaledVector(vitr, -7 + 4 * Math.random()))).add(osa.set(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).multiplyScalar(6));
+      }
+    } else {
+      g.position.copy(poz); if (!dole) g.position.y += Math.sin(cas * 2.1) * 0.22;
+      const smer = Math.atan2(hrdinaTam.x - poz.x, hrdinaTam.z - poz.z), o = Math.atan2(Math.sin(smer - g.rotation.y), Math.cos(smer - g.rotation.y));
+      g.rotation.y += stav === 'zasazena' ? 14 * dt : o * k;
+      g.rotation.x += ((stav === 'leti' ? 0.22 : 0) - g.rotation.x) * k;
+    }
+    const smeje = stav === 'uvod' || stav === 'pest' || (stav === 'leti' && kdy < 0.8), mava = Math.sin(cas * 3);
+    const [rx, rz] = vyhra ? [-2.6 + Math.sin(cas * 24) * 0.5, 0.7] : dole ? [-0.3, 0.25] : stav === 'zasazena' ? [-1.2, 1.3]
+      : stav === 'kouzli' ? (utok === 'vlna' ? [-2.9, 0.5] : [-2.7, 0.3]) : (stav === 'koule' || stav === 'pest') && kdy < 0.7 ? [-1.5, 0.15] : stav === 'vlna' && kdy < 0.6 ? [-0.5, 0.9] : [-0.15 + 0.1 * mava, 0.55 + 0.12 * mava];
+    kr.forEach((r, i) => { const s = i ? 1 : -1; r.rotation.x += (rx - r.rotation.x) * k; r.rotation.z += (s * rz - r.rotation.z) * k; });
+    kn.forEach((n, i) => { n.rotation.x += ((dole ? 0 : 0.3 + (i ? 1 : -1) * 0.12 * Math.sin(cas * 2.4)) - n.rotation.x) * k; });
+    kh.rotation.set(smeje ? -0.22 + 0.1 * Math.abs(Math.sin(cas * 13)) : 0, 0, dole ? 0.3 * Math.sin(cas * 4) : 0);
+    kt.rotation.z = dole ? 0.1 * Math.sin(cas * 4) : 0;
+
+    const chranena = !dole && stav !== 'zasazena' && !hra.konec;
+    stit.visible = chranena; stit.position.copy(g.position); stit.position.y += 2.4; stit.rotation.y = cas * 0.5;
+    stit.scale.setScalar(1 + 0.03 * Math.sin(cas * 5));
+    hvezdy.forEach((t, i) => { const u = cas * 4 + i * Math.PI / 2; t.visible = dole; t.position.set(poz.x + Math.sin(u) * 1.4, poz.y + 5.6 + 0.15 * Math.sin(u * 2), poz.z + Math.cos(u) * 1.4); t.rotation.y = -u; });
+
+    // Koule roste nad rukama, letí fialová, a jakmile ji hrdina odpálí, zezelená.
+    const roste = stav === 'kouzli' && utok === 'koule', { koule: ko, vlna: vl } = boj;
+    koule.visible = !hra.konec && (ko.zije || roste);
+    if (roste) { koule.position.copy(g.position); koule.position.y += 5.8; koule.scale.setScalar(Math.max(0.05, kdy / BOJ.kouzli) * 1.3); } else { koule.position.copy(ko.poz); koule.scale.setScalar(1.3 + 0.12 * Math.sin(cas * 18)); }
+    zareKoule.material.color.set(ko.zije && ko.zpet ? 0x50ff60 : 0xa040ff); koule.material.color.set(ko.zije && ko.zpet ? 0xd0ffd0 : 0xe0b0ff);
+    koule.rotation.x = cas * 6;
+    vlna.visible = vl.zije && !hra.konec;
+    if (vlna.visible) { vlna.position.set(vl.poz.x, 0, vl.poz.z); vlna.scale.set(vl.r, 1.1, vl.r); vlna.material.opacity = 0.8 * Math.min(1, (BOJ.vlna.dosah - vl.r) / 8); }
+  }
+
   return {
     kamera, posun, vyber, hraje: () => (menu ? '' : vybrana),
     /** Konec menu: zůstane jen vybraná postava a kamera se vrátí za ni. */
@@ -235,7 +301,7 @@ export function vytvorPohled(platno, hra) {
         obr.cast['chodidlo' + u[3]].getWorldPosition(pom);
         for (let i = 0; i < 12; i++) {
           const p = prach[dalsi++ % prach.length], u2 = (i / 12) * Math.PI * 2;
-          p.vek = 0; p.smer.set(Math.cos(u2), 0.25, Math.sin(u2) * 1.6);
+          p.vek = 0; p.maly = 1; p.smer.set(Math.cos(u2), 0.25, Math.sin(u2) * 1.6);
           p.t.position.set(pom.x + p.smer.x * 8, 1, pom.z + p.smer.z * 10);
         }
       }
@@ -245,7 +311,7 @@ export function vytvorPohled(platno, hra) {
         if (!p.t.visible) continue;
         p.t.position.addScaledVector(p.smer, 11 * Math.exp(-2.2 * p.vek) * dt);
         p.t.position.z -= RYCHLOST * dt;
-        p.t.scale.setScalar(7 + p.vek * 11);
+        p.t.scale.setScalar((7 + p.vek * 11) * p.maly);
         p.t.material.opacity = 0.5 * (1 - p.vek / 1.6);
       }
       krajina.strom.position.set(-125, 24, 170 + 420 * Math.max(0, 1 - hra.cas / LADENI.limit));
@@ -263,15 +329,18 @@ export function vytvorPohled(platno, hra) {
         const s = Math.sin(cas * 9 + k.kde);
         g.position.copy(k.poz); g.position.y += Math.abs(s) * 0.22;
         g.rotation.y = k.smer * Math.PI / 2;
+        if (k.kolo) g.scale.y = k.zije ? g.scale.y + (1 - g.scale.y) * (1 - Math.exp(-4 * dt)) : 0.05; // vyčarovaný vyroste z trávy
         kn.forEach((n, i) => { n.rotation.x = (i ? 1 : -1) * s * 0.7; });
         kr.forEach((n, i) => { n.rotation.z = (i ? 1 : -1) * (0.3 + s * 0.4); });
       }
-      for (const { r, t } of runy) {
+      runy.forEach(({ r, t }, i) => { // krouží kolem Krkavčice: kolik jich zbývá, tolikrát se musí trefit
         if (t.visible && !r.zije) rozsyp(t.getWorldPosition(pom), fialova);
         t.visible = r.zije;
         t.rotation.y = cas * 1.6;
-        t.position.y = r.poz.y + 1.2 + Math.sin(cas * 2 + r.poz.x) * 0.15;
-      }
+        const u = cas * 1.3 + i * 2.094;
+        t.position.copy(boj.poz); t.position.x += Math.sin(u) * 3.6; t.position.z += Math.cos(u) * 3.6; t.position.y += 2.4 + Math.sin(cas * 2 + i) * 0.4;
+      });
+      carodejka(dt);
       for (const { k, t } of kameny) {
         if (t.visible && !k.zije && h.srazen > 0) rozsyp(t.getWorldPosition(pom), sut);
         t.visible = k.zije;
@@ -396,10 +465,12 @@ export function vytvorPohled(platno, hra) {
 
       // kamera
       const mekce = 1 - Math.exp(-(h.stav === 'duch' ? 3 : 7) * dt);
+      if (hra.prohra) konecCas = Math.max(0, konecCas); // odfouknutí patří jen k výhře
       if (hra.konec) {
         // Odměna nahoře: kamera odletí a ukáže celého obra.
         konecCas += dt;
-        const k = Math.min(1, konecCas / 6), s = k * k * (3 - 2 * k), u = -1.15 + konecCas * 0.05;
+        if (konecCas < 0) cil.lerp(temeno.localToWorld(pom.copy(fuk < 1.3 ? boj.poz : odfuk)).setY(pom.y + 2), 1 - Math.exp(-3 * dt)); // napřed kouká za Krkavčicí
+        const k = Math.max(0, Math.min(1, konecCas / 6)), s = k * k * (3 - 2 * k), u = -1.15 + Math.max(0, konecCas) * 0.05;
         pom.set(Math.sin(u) * 205, 30, Math.cos(u) * 205);
         posun.lerp(pom, s * 0.05);
         cil.lerp(pom.set(0, 80, 0), s * 0.05);
@@ -408,12 +479,24 @@ export function vytvorPohled(platno, hra) {
         // Těsně pod římsou by hrdinu zakryla, kamera se proto podívá zespodu.
         const pod = h.stav === 'leze' && h.liana.cil ? Math.max(0, Math.min(1, (h.lok.y - h.liana.pul.y + 8) / 2)) : h.stav === 'vyhoup' && !vytah ? 1 : 0;
         pom.y -= pod * (pom.y + 4);
+        // V souboji musí být vidět oba: kamera poodstoupí a míří mezi ně, na úvod se podívá na ni.
+        const bojuje = boj.stav !== 'ceka' && !boj.znovu;
+        bojMira += ((bojuje ? 1 : 0) - bojMira) * (1 - Math.exp(-2 * dt)); uvodMira += ((boj.stav === 'uvod' ? 1 : 0) - uvodMira) * (1 - Math.exp(-3 * dt));
+        pom.multiplyScalar(1 + bojMira * (Math.min(1, 0.6 + 0.02 * hrdinaTam.distanceTo(boj.poz)) - 1 - 0.1 * uvodMira + 0.45 * obr.ruka.mira)); // od pěsti dál, ať je vidět celá
         posun.lerp(pom, 1 - Math.exp(-(pod || h.stav === 'vyhoup' ? 3.2 : 1.8) * dt));
-        cil.lerp(pom.copy(h.poz).setY(h.poz.y + 2.4), mekce);
+        pom.copy(h.poz).setY(h.poz.y + 2.4);
+        if (bojMira > 0.01) {
+          // Do hloubky smí uhnout jen málo, jinak by hrdina vypadl dole ze záběru. Do stran míří mezi oba.
+          vitr.set(Math.max(-12, Math.min(2, (boj.poz.x - hrdinaTam.x) * 0.45)), 0, (boj.poz.z - hrdinaTam.z) * 0.45).applyMatrix3(smerTemene.setFromMatrix4(temeno.matrixWorld));
+          pom.addScaledVector(vitr, bojMira).lerp(temeno.localToWorld(vitr.copy(boj.poz)).setY(vitr.y + 2), 0.88 * uvodMira);
+        }
+        cil.lerp(pom, mekce);
       }
       kamera.position.copy(cil).add(posun);
       svetylko.position.copy(posun).normalize().multiplyScalar(2.2).add(h.poz); svetylko.position.y += 1.6;
       svetylko.intensity += ((leze ? 5 : 0) - svetylko.intensity) * (1 - Math.exp(-5 * dt));
+      svetylko.color.set(koule.visible ? (boj.koule.zpet ? 0x60ff70 : 0xa050ff) : 0xffe2b0);
+      if (koule.visible) { koule.getWorldPosition(svetylko.position); svetylko.intensity = 40; } // stejné světlo poslouží i kouli
       otres *= Math.exp(-3.2 * dt);
       if (!klidne) kamera.position.y += Math.sin(cas * 38) * 0.13 * otres;
       pohledNa.copy(cil);
@@ -439,6 +522,6 @@ export function vytvorPohled(platno, hra) {
     foto(z) { divej = z; },
     kresli, scena, kamera,
     /** Kamera skočí rovnou k hrdinovi (ladění). */
-    znovu() { cil.copy(h.poz); hra.posunKamery(posun); konecCas = 0; },
+    znovu() { cil.copy(h.poz); hra.posunKamery(posun); konecCas = -ODFUK; },
   };
 }

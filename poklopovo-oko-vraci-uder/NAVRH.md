@@ -1,4 +1,4 @@
-# Poklopovo oko se vrací
+# Poklopovo oko vrací úder
 
 Při vývoji se hra jmenovala „Hora jménem Poklop". Přejmenovaná je, aby navazovala na první hru.
 Rozcestník obou her je `../index.html`, jejich přebaly dělá `../tools/obaly.mjs`.
@@ -36,11 +36,23 @@ Poklop měří 140 m a trasa vede kolem celého těla. Mechů je dvanáct, úsek
 | Dlaň | vzduch | dlaň hrdinu zvedne a on letí k obličeji |
 | Tlama | zuby pod okem | oko z bezprostřední blízkosti, výdech vynese hrdinu nahoru |
 | Obočí | čelo a spánek | hýbající se obočí, dvě náušnice, drolivé vlasy |
-| Temeno | hlava | kostrči a tři runy, Poklop se buší pěstí do hlavy |
+| Temeno | hlava | souboj s Krkavčicí |
 
-Chybí zatím úvodní jízda na jelenovi a souboj s Krkavčicí.
+Chybí zatím úvodní jízda na jelenovi.
+
+### Souboj s Krkavčicí
+Pravidla jsou v `src/boj.js`. Vznáší se ve štítu a kolem ní krouží tři runy, které drží Poklopa v hypnóze.
+Meč na ni nestačí, hráč musí **odpálit její kouli zpátky**. Omráčená spadne, a kdo k ní doběhne a sekne, rozbije runu.
+- 1. kolo: jen koule. 2. kolo: přibude vlna, která se přeskakuje, a dva kostrči, kouli jednou vrátí.
+  3. kolo: přibude Poklopova pěst a třetí kostrč, kouli vrátí dvakrát.
+- Útoky chodí po jednom a každý se předem ohlásí. Na odpal i na skok je přes půl vteřiny, hlídají to testy.
+- Zásah kouzlem stojí jednu sílu ducha. Kdo už žádnou nemá, začne znovu to samé kolo s plnou silou. Rozbité runy
+  zůstanou a o mech níž se tu nepadá.
 
 Rozhled kamery přeskočí jen Escape a hrozby při něm stojí. Seká se klávesou F nebo myší.
+
+**Pauza:** klávesa P nebo Escape (při rozhledu ho Escape jen přeskočí), Start na ovladači, tlačítko v pravém horním rohu.
+Hra se pozastaví i sama, když hráč přepne jinam nebo se odpojí ovladač.
 
 **Ovládání** je celé v `src/ovladani.js`, pravidla nevědí, čím se hraje:
 - iPad a telefon: vlevo páčka, která vznikne tam, kde palec dosedne, vpravo Skok a Sek. Šipky z první hry
@@ -58,7 +70,7 @@ Každá je nejvýš **třikrát** a pokaždé se hraje jinak. Liány jsou cesta,
 |---|---|---|---|
 | Drolivá sláma | schody na kývající se noze | dlouhý most, běh bez zastavení | vlasy nad propastí |
 | Houpačka | stojí se na ní | lana, na kterých se visí | dvě náušnice proti sobě |
-| Kostrči | hlídka na opasku | na paži, zatímco hledá oko | souboj o runy, drtí je i pěst |
+| Kostrči | hlídka na opasku | na paži, zatímco hledá oko | vyčaruje je Krkavčice, drtí je i pěst |
 | Pěst | úzká římsa, uhýbá se do stran | volná plocha, uhýbá se všemi směry | |
 | Oko | úkryty na paži | přímo nad hlavou, stín pod pyskem a za klem | |
 | Zasouvací římsy | žebra ve vlně | obratle na střídačku | |
@@ -110,4 +122,4 @@ Bot (`test/bot.js`) pozná, jestli se trasa dá vylézt. Obtížnost se ladí po
    Otázka, na kterou odpovídá: baví lézt po obrovi i bez grafiky?
 2. **Vzhled** — Poklop, krajina a Anabeth v celé trase. *Teď.*
    Otázka: stačí kvalita modelů?
-3. Luke a výběr postavy (hotovo), Krkavčice, jízda na jelenovi.
+3. Luke a výběr postavy (hotovo), Krkavčice (hotovo), jízda na jelenovi.

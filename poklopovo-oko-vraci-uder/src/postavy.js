@@ -1,4 +1,4 @@
-// Anabeth, Luke, jejich duch a kostrči. Modelují se desetkrát větší a pak se zmenší, ať stačí stejná síť jako na obra.
+// Anabeth, Luke, jejich duch, kostrči a Krkavčice. Modelují se desetkrát větší a pak se zmenší, ať stačí stejná síť jako na obra.
 import * as THREE from '../vendor/three.module.js';
 import { sit, sum, spoj, kvadr, kuzel, plynule, mix } from './telo.js';
 
@@ -32,13 +32,13 @@ const kus = (geo, rodic, mat = latka) => { const t = new THREE.Mesh(geo, mat); t
 const kov = (color, emissive = 0) => new THREE.MeshStandardMaterial({ color, metalness: 0.6, roughness: 0.3, emissive });
 
 /** Společná kostra. Klouby jsou u obou postav stejně, takže je v pohled.js hýbe stejný kód. */
-function kostra(trupGeo, rukaGeo, nohaGeo, [cepel, zastita, jilec], [latkaCepele, latkaZastity]) {
+function kostra(trupGeo, rukaGeo, nohaGeo, [cepel, zastita, jilec] = [], [latkaCepele, latkaZastity] = []) {
   const g = new THREE.Group(), trup = kus(trupGeo, g), hlava = new THREE.Group(), mec = new THREE.Group();
   trup.position.y = 0.92; hlava.position.y = 1.58;
   g.add(hlava);
   const kloub = (x, y, geo) => { const k = new THREE.Group(); k.position.set(x, y, 0); kus(geo, k); g.add(k); return k; };
   const ruce = [kloub(-0.27, 1.2, rukaGeo), kloub(0.27, 1.2, rukaGeo)], nohy = [kloub(-0.13, 0.62, nohaGeo), kloub(0.13, 0.62, nohaGeo)];
-  kus(model(cepel).rotateY(PI / 2), mec, latkaCepele); kus(model(zastita).rotateY(PI / 2), mec, latkaZastity); kus(model(jilec).rotateY(PI / 2), mec);
+  if (cepel) kus(model(cepel).rotateY(PI / 2), mec, latkaCepele),  kus(model(zastita).rotateY(PI / 2), mec, latkaZastity), kus(model(jilec).rotateY(PI / 2), mec);
   mec.position.y = -0.5;
   return { g, trup, hlava, ruce, nohy, mec };
 }
@@ -132,6 +132,72 @@ export function luke() {
   trup.add(naZadech);
   o.ruce[0].add(mec);
   return { ...o, naZadech, zbrojna: 0 };
+}
+
+const BLEDA = rgb(0xe9dcf4), BLEDAS = rgb(0xb9a2d6), SATY = rgb(0x9a86ec), SATYS = rgb(0x4a2f9c), PERI = rgb(0x1a1526), PERIS = rgb(0x4b3a78), UCES = rgb(0xf4f2fb), UCESS = rgb(0x9c93bd), FIALA = rgb(0x5a2a9e), KOZACKA = rgb(0x2a1c8a);
+/** Krkavčice: vysoký bílý účes s korunou, špičaté uši, límec a plášť z havraního peří, rukavice s drápy. */
+export function krkavcice() {
+  const { cos } = Math;
+  /** Opakuje tvar kolem svislé osy: vrátí bod uvnitř jednoho z `n` stejných dílů. */
+  const dilek = (x, z, n) => { const s = 2 * PI / n, u = ((atan2(x, z) + 99 * s + s / 2) % s) - s / 2, r = hypot(x, z); return [r * sin(u), r * cos(u)]; };
+  const zahyb = (x, y, z) => 0.3 * sin(atan2(x, z) * 9) * plynule(0.4, -4, y);
+  const trupGeo = tvaruj((x, y, z) => {
+    let d = spoj(kuzel(x, y, z * 1.2, 0, 0, 0, 0, 2.5, 0, 1.05, 1.5), kuzel(abs(x), y, z, 0, 2.8, 0, 1.9, 2.8, 0, 0.8, 0.65), 0.5);
+    d = spoj(d, max(kuzel(x, y, z, 0, 0, 0, 0, -4.4, 0, 1.15, 3.3) + zahyb(x, y, z), -y - 4.4 - 0.35 * cos(atan2(x, z) * 9)), 0.5);
+    d = spoj(d, kuzel(x, y, z, 0, 3, 0, 0, 5, 0.1, 0.62, 0.55), 0.3);
+    const [a, r] = dilek(x, z, 13);
+    return min(d, kuzel(a, y, r, 0, 3.75, 0.8, 0, 2.5, 2.9, 0.5, 0.1));
+  }, [[-4.4, -5.6, -4.4], [4.4, 5.6, 4.4]], 0.24, (x, y, z) => {
+    const r = hypot(x, z);
+    if (y > 2.2 && r > 0.75 && y < 4.9 && (r > 1.5 || y > 3.1) && !(abs(x) > 1.5 && abs(z) < 0.9 && y < 3.3 && r < 2.4)) return mixB(PERI, PERIS, plynule(1.4, 3, r) * 0.8);
+    if (y > 3.1 || abs(x) > 1.55 && y > 1.8) return BLEDA;
+    if (abs(y - 0.1) < 0.35) return PERI; // pásek
+    return mixB(SATYS, SATY, 0.5 + 0.5 * sin(atan2(x, z) * 9 + PI) * plynule(0.4, -3, y) + 0.35 * plynule(-4, 2, y) - 0.25);
+  });
+  const ruka = tvaruj((x, y, z) => {
+    let d = spoj(kuzel(x, y, z, 0, 0, 0, 0, -4.2, 0, 0.5, 0.4), hypot(x, y + 4.7, z) - 0.55, 0.3);
+    d = min(d, kuzel(x, y, z, 0, -1.7, 0, 0, -2.1, 0, 0.66, 0.5));
+    for (const [px, pz] of [[-0.9, 0.2], [-0.35, 0.5], [0.35, 0.5], [0.9, 0.2]]) d = min(d, kuzel(x, y, z, px * 0.5, -4.8, pz * 0.4, px, -5.9, pz, 0.24, 0.17), kuzel(x, y, z, px, -5.9, pz, px * 1.15, -7, pz + 0.45, 0.17, 0.03));
+    return d;
+  }, [[-1.6, -7.4, -1.4], [1.6, 1, 1.6]], 0.17, (x, y) => y > -1.6 ? BLEDA : y < -6 ? BLEDAS : mixB(PERI, PERIS, 0.3 * sum(x, y, 1)));
+  const noha = tvaruj((x, y, z) => min(kuzel(x, y, z, 0, 0, 0, 0, -4.2, 0, 0.62, 0.42), kuzel(x, y, z, 0, -2.9, 0, 0, -5, 0, 0.72, 0.55), max(elipsa(x, y + 5.6, z - 0.75, 0.72, 0.75, 1.75), -y - 6), kuzel(x, y, z, 0, -5, -0.4, 0, -6.1, -0.6, 0.35, 0.16)), [[-1.4, -6.5, -1.5], [1.4, 1, 3]], 0.18,
+    (x, y, z) => y < -2.7 ? mixB(KOZACKA, FIALA, 0.6 * sum(x, y, z)) : abs(((y * 0.9 + abs(x) * 1.3 + 9) % 1) - 0.5) < 0.13 ? PERI : BLEDA); // šněrované punčochy
+  const o = kostra(trupGeo, ruka, noha), { hlava, trup } = o;
+  // Plášť: tři řady dlouhých per, jen vzadu.
+  kus(tvaruj((x, y, z) => {
+    let d = 9;
+    for (const [n, y0, y1, r0, r1, w] of [[18, 3.4, 0.2, 1.3, 2.5, 0.55], [16, 1.6, -2.4, 1.9, 3.5, 0.62], [14, -0.4, -5.4, 2.5, 4.7, 0.7]]) { const [a, r] = dilek(x, z, n); d = min(d, kuzel(a, y, r * 1.0, 0, y0, r0, 0, y1, r1, w, 0.1)); }
+    return max(d, z + 0.3 + 0.12 * abs(x));
+  }, [[-5.4, -6.2, -5.4], [5.4, 4.4, 0.4]], 0.24, (x, y, z) => mixB(PERI, PERIS, 0.75 * sum(x * 1.4, y * 0.3, z * 1.4) + 0.2 * sin(y * 3))), trup);
+  const kamen = new THREE.MeshStandardMaterial({ color: 0x3f56ff, emissive: 0x2a38ff, emissiveIntensity: 1.2, roughness: 0.15 });
+  kus(new THREE.SphereGeometry(0.055, 14, 10).scale(0.8, 1.2, 0.5), trup, kamen).position.set(0, 0.24, 0.24);
+  // Obličej: úzký s bradou, kolem očí fialové stíny.
+  kus(tvaruj((x, y, z) => min(spoj(elipsa(x, y, z, 2.3, 2.5, 2.25), elipsa(x, y + 1.8, z - 0.6, 1.1, 1.3, 1.3), 0.9), kuzel(x, y, z, 0, -0.3, 2.2, 0, -0.85, 2.55, 0.16, 0.26), kuzel(abs(x), y, z * 1.4, 2, -0.5, 0, 5.4, 1.7, -0.9, 0.85, 0.07)), [[-6, -3.8, -2.8], [6, 3, 3.2]], 0.2,
+    (x, y, z) => z > 0.6 && hypot((abs(x) - 1.2 - 0.25 * y) / 0.95, (y - 0.1) / 0.8) < 1 ? mixB(FIALA, BLEDAS, 0.2) : abs(x) > 2.6 ? mixB(BLEDA, TVAR, 0.25) : BLEDA), hlava);
+  kus(tvaruj((x, y, z) => {
+    let d = spoj(elipsa(x, y - 3.1, z + 0.5, 3.3, 2.7, 3), elipsa(x, y - 1, z + 0.8, 2.5, 2.1, 2.2), 0.6);
+    d = min(max(d, -elipsa(x, y + 0.6, z - 2.2, 2.05, 2.1, 2.4)), kuzel(abs(x), y, z, 2, 0.6, 0.6, 2.05, -4.2, 0.9, 0.45, 0.08), kuzel(abs(x), y, z, 1.4, 0.4, -1.4, 1.3, -4.8, -1.8, 0.8, 0.12), kuzel(x, y, z, 0, 0.4, -1.6, 0, -5.4, -2.3, 1, 0.12));
+    const u = atan2(abs(x) - 1.5, y - 3.1), r = hypot(abs(x) - 1.5, y - 3.1); // zatočené lokny z kresby, k okraji se vyhladí
+    return d + (y > 0.8 ? 0.17 * sin(r * 5.5 - u * 2) * plynule(2.3, 1.3, r) : 0.1 * sin(atan2(x, z) * 20));
+  }, [[-4, -5.8, -4.2], [4, 6.4, 3.4]], 0.22, (x, y, z) => { const r = hypot(abs(x) - 1.5, y - 3.1); return mixB(UCESS, UCES, y > 0.8 ? 0.7 - 0.5 * sin(r * 5.5 - atan2(abs(x) - 1.5, y - 3.1) * 2) * plynule(2.6, 1.3, r) : 0.4 + 0.6 * sum(x * 2, y * 0.4, z * 2)); }), hlava);
+  oci(hlava, '#4a1a86', '#c07aff', 0.15, 0.222);
+  const inkoust = new THREE.MeshStandardMaterial({ color: 0x24123f, roughness: 0.6 }), cervena = new THREE.MeshBasicMaterial({ color: 0xc8243a });
+  for (const s of [-1, 1]) {
+    const b = kus(new THREE.CapsuleGeometry(0.013, 0.12, 3, 6).rotateZ(PI / 2 + s * 0.5), hlava, inkoust); b.position.set(s * 0.115, 0.082, 0.222); b.rotation.y = s * 0.4;
+    const t = kus(new THREE.CircleGeometry(0.034, 4).scale(0.8, 1.1, 1), hlava, cervena); t.position.set(s * 0.15, -0.115, 0.185); t.rotation.y = s * 0.75; // červené kosočtverce na tvářích
+    b.castShadow = t.castShadow = false;
+  }
+  const rty = kus(new THREE.TorusGeometry(0.045, 0.014, 6, 14, PI).rotateZ(PI + 0.18).scale(1, 0.62, 1), hlava, new THREE.MeshStandardMaterial({ color: 0x35106b, roughness: 0.25 }));
+  rty.position.set(0.01, -0.158, 0.198); rty.castShadow = false;
+  // Koruna drží účes nad čelem.
+  const zlato = kov(0xcdb6ff, 0x2a1460), kruh = kus(new THREE.TorusGeometry(0.318, 0.022, 6, 40).rotateX(PI / 2 - 0.22), hlava, zlato);
+  kruh.position.set(0, 0.2, -0.04); kruh.scale.set(1, 1, 0.98);
+  for (let i = -3; i <= 3; i++) {
+    const u = i * 0.34, hrot = kus(new THREE.ConeGeometry(0.026, i ? 0.13 - 0.012 * abs(i) : 0.2, 4), hlava, zlato);
+    hrot.rotation.set(0.3, u, 0, 'YXZ'); hrot.position.set(sin(u) * 0.335, 0.2 - 0.07 * cos(u) + (i ? 0.07 : 0.1), cos(u) * 0.335 - 0.03);
+    if (i % 2 === 0) kus(new THREE.SphereGeometry(0.02, 8, 6), hlava, kamen).position.set(sin(u) * 0.338, 0.2 - 0.07 * cos(u), cos(u) * 0.338 - 0.04);
+  }
+  return o;
 }
 
 /** Zelený duch: kapka s křídly, zubatým úsměvem a zatočeným ocáskem. Svítí a prosvítá. */

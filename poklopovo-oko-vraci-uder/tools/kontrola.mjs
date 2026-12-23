@@ -1,15 +1,15 @@
-// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac|vyber (python3 ../tools/server.py musí běžet)
+// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac|vyber|boj|pauza (python3 ../tools/server.py musí běžet)
 // Hraje skutečnými klávesami, ukládá snímky do .kontrola/ a hlásí chyby konzole.
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const OUT = new URL('../.kontrola', import.meta.url).pathname;
-const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok', 'ipad', 'ovladac', 'vyber'];
+const SCENY = ['nohy', 'pas', 'zada', 'paze', 'tvar', 'hlava', 'portret', 'prulez', 'prulezBok', 'ipad', 'ovladac', 'vyber', 'boj', 'pauza'];
 const POSTAVA = process.env.POSTAVA ?? 'anabeth'; // POSTAVA=luke zahraje scénu s Lukem
 const SCENA = process.argv[2]; // každá scéna má vlastní Chrome, takže můžou běžet zároveň
 if (!SCENY.includes(SCENA)) throw new Error('scéna: ' + SCENY.join(' | '));
 const PORT = 9224 + SCENY.indexOf(SCENA);
-const ADRESA = 'http://127.0.0.1:8124/poklopovo-oko-se-vraci/';
+const ADRESA = 'http://127.0.0.1:8124/poklopovo-oko-vraci-uder/';
 const cekej = ms => new Promise(r => setTimeout(r, ms));
 await mkdir(OUT, { recursive: true });
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
@@ -45,7 +45,7 @@ try {
   const ipad = SCENA === 'ipad', rozmer = (width, height) => cdp('Emulation.setDeviceMetricsOverride', ipad ? { width, height, deviceScaleFactor: 2, mobile: true } : { width, height, deviceScaleFactor: 1, mobile: false });
   await rozmer(...(ipad ? [1180, 820] : [1440, 900]));
   if (ipad) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  if (SCENA === 'ovladac') await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [null, pad];` });
+  if (['ovladac', 'pauza'].includes(SCENA)) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [null, pad];` });
   await cdp('Page.navigate', { url: ADRESA });
   for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); // tělo se modeluje při načtení
   console.log('načteno za', await js('Math.round(performance.now())'), 'ms'); await cekej(500);
@@ -104,6 +104,10 @@ try {
       await zvedni(3); await zvedni(2); await cekej(80); await over('puštěný Skok neplachtí', '!ladeni.hra.h.plachti'); await zvedni(1);
       await mech(3, 500); await naLianu(); await poloz(1, 200, 600); await poloz(1, 217, 550); await cekej(300); await foto('54-ipad-leze'); await over('křivě držená páčka leze po liáně rovně nahoru', `${leze} && Math.abs(ladeni.hra.h.lok.x) < 0.01`); await zvedni(1);
       await mech(9, 800); await foto('55-ipad-zuby');
+      await mech(11, 600); await dokud(`ladeni.hra.krkavcice.koule.zije && ladeni.hra.krkavcice.cas > 1`, 9000); await foto('58-ipad-souboj'); await js('bylo.length = 0');
+      await dokud(`(({ h, krkavcice: k, obr: { temeno: p } }) => { const a = h.poz.clone().applyMatrix4(p.inv); return Math.hypot(a.x - k.koule.poz.x, a.z - k.koule.poz.z) < 3; })(ladeni.hra)`, 5000);
+      await stredem(3, '[data-dotyk=sek]'); await cekej(80); await zvedni(3); await cekej(250); await over('Sek prstem odpálí kouli', `bylo.includes('odpal')`); await dokud(`ladeni.hra.krkavcice.stav === 'omracena'`, 4000); await over('a Krkavčice spadne', `ladeni.hra.krkavcice.stav === 'omracena'`);
+      await mech(9, 500);
       const casPred = await js('ladeni.hra.obr.cas'); await rozmer(820, 1180); await cekej(500); const stoji = await js('ladeni.hra.obr.cas'); await cekej(500); await foto('56-ipad-navysku');
       await over('na výšku hra stojí', `ladeni.hra.obr.cas === ${stoji}`); await rozmer(1180, 820); await cekej(500); await over('na šířku zase běží', `ladeni.hra.obr.cas > ${Math.max(stoji, casPred)}`);
       await rozmer(844, 390); await cekej(500); await foto('57-telefon'); await rozmer(1180, 820); await cekej(300);
@@ -224,9 +228,52 @@ try {
       await mech(10, 300); await postav('hlava', 1, -11, 25, -19); await cekej(2500); await foto('22-nausnice');
       await postav('hlava', 0, -16, 25, -16); await cekej(2500); await foto('23-vlasy');
       await mech(11); await foto('24-temeno');
-      await js('ladeni.hra.runy[2].zije = false'); await dokud(`ladeni.hra.ruka.stav === 'miri' && ladeni.hra.ruka.cas > 1.3`); await foto('25-pest-temeno');
-      await js('ladeni.hra.runy.forEach((r, i) => { r.zije = i === 0; }); ladeni.hra.h.poz.copy(ladeni.hra.runy[0].poz).applyMatrix4(ladeni.hra.obr.cast.hlava.matrixWorld)');
-      await cekej(200); await drz('KeyF', 80); await cekej(6500); await foto('26-konec'); console.log('konec:', await js('ladeni.hra.konec'), await stav());
+    },
+    async pauza() {
+      const stoji = async co => { await cekej(60); const c = await js('ladeni.hra.obr.cas'); await cekej(400); await over(co + ': hra stojí', `!document.getElementById('pauza').hidden && ladeni.hra.obr.cas === ${c}`); };
+      const bezi = async co => { await cekej(60); const c = await js('ladeni.hra.obr.cas'); await cekej(400); await over(co + ': hra běží', `document.getElementById('pauza').hidden && ladeni.hra.obr.cas > ${c}`); };
+      const enter = async () => { await cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await klavesa('keyUp', 'Enter'); };
+      const tukni = async i => { await js(`pad.buttons[${i}].pressed = true`); await cekej(80); await js(`pad.buttons[${i}].pressed = false`); await cekej(60); };
+      const klik = async v => { const [x, y] = await js(`(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('${v}').getBoundingClientRect())`); for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+      const aktivni = id => `document.activeElement.id === '${id}'`;
+      await drz('KeyP', 50); await stoji('P i při rozhledu'); await drz('KeyP', 50); await bezi('druhé P'); await over('rozhled pokračuje', 'ladeni.pohled.rozhlizi');
+      await drz('Escape', 50); await cekej(1500); await over('Escape rozhled jen přeskočí', `!ladeni.pohled.rozhlizi && document.getElementById('pauza').hidden`);
+      await drz('Escape', 50); await stoji('Escape'); await foto('90-pauza'); await over('vybrané je Pokračovat', aktivni('pokracuj'));
+      await drz('ArrowDown', 50); await cekej(60); await over('šipka dolů vybere další', aktivni('znovu')); await drz('ArrowUp', 50); await cekej(60); await over('šipka nahoru zpátky', aktivni('pokracuj')); await sleduj(); await enter(); await bezi('Enter'); await over('Enter přitom neseká', `!bylo.includes('sek')`);
+      await klik('#pozastav'); await stoji('tlačítko v rohu'); await rozmer(1180, 820); await cekej(300); await foto('91-pauza-velikost'); await rozmer(1440, 900); await klik('#pokracuj'); await bezi('kliknutí na Pokračovat');
+      await js('bylo.length = 0'); await tukni(9); await stoji('Start'); await js('pad.axes[1] = 0.9'); await cekej(300); await js('pad.axes[1] = 0'); await cekej(60); await over('páčka posune jen o jedno', aktivni('znovu')); await js('pad.axes[1] = -0.9'); await cekej(80); await js('pad.axes[1] = 0'); await cekej(60);
+      await tukni(0); await bezi('spodní tlačítko'); await over('a hrdina přitom neskočí', `!bylo.includes('skok')`); await tukni(9); await stoji('Start znovu'); await tukni(9); await bezi('Start zase pustí');
+      await js(`dispatchEvent(new Event('blur'))`); await stoji('přepnutí jinam'); await drz('KeyP', 50); await bezi('po návratu');
+      await rozmer(844, 390); await js(`document.body.dataset.ovladani = 'dotyk'`); await cekej(500); await foto('92-pauza-telefon-hra'); await klik('#pozastav'); await cekej(400); await foto('93-pauza-telefon'); await rozmer(1440, 900);
+      await js(`globalThis.stara = true; document.getElementById('znovu').click()`); await cekej(500); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni && !globalThis.stara'); i++) await cekej(100); await over('Začít znovu vede na výběr postavy', `!document.getElementById('vyber').hidden`);
+    },
+    async boj() { // celý souboj: hraje jednoduchý robot přes stejný vstup jako hráč
+      const dal = `ladeni.hra.krkavcice`, f = n => foto(`8${n}-${POSTAVA}`);
+      await mech(11, 0); await js(`(({ hra, pohled }) => { const { h, obr, krkavcice: k } = hra, p = obr.temeno, puvodni = hra.krok, V = h.poz.constructor, ja = new V(), kam = new V(); globalThis.stoj = false; globalThis.rady = new Set(); globalThis.mimo = {}; globalThis.snimku = 0;
+        hra.krok = (dt, v) => { ja.copy(h.poz).applyMatrix4(p.inv); ja.y -= p.pul.y; const r = hra.ruka, dole = k.stav === 'omracena'; kam.set(dole ? k.poz.x : -3, 0, dole ? k.poz.z : 2);
+          if (r.stav === 'miri' && r.cas > 0.9 && Math.abs(ja.x - r.x) < 4) kam.set(ja.x + (r.x > 8 ? -5 : 5), 0, ja.z);
+          const d = Math.hypot(kam.x - ja.x, kam.z - ja.z), w = kam.sub(ja).setY(0).normalize().transformDirection(p.m), q = v.dopredu, jde = d > 1.6 && !stoj;
+          const doVlny = Math.hypot(ja.x - k.vlna.poz.x, ja.z - k.vlna.poz.z) - k.vlna.r, skok = k.vlna.zije && doVlny > 0 && doVlny < 2.6;
+          const blizko = hra.kostrci.some(o => o.zije && o.kolo && Math.hypot(o.poz.x - ja.x, o.poz.z - ja.z) < 2.2), kouleU = k.koule.zije && !k.koule.zpet && Math.hypot(k.koule.poz.x - ja.x, k.koule.poz.y - ja.y - 1, k.koule.poz.z - ja.z) < 2.4;
+          puvodni(dt, { ...v, x: jde ? -q.z * w.x + q.x * w.z : 0, y: jde ? q.x * w.x + q.z * w.z : 0, skok: skok && h.stav === 'zem', drzi: skok || h.rych.y > 0, sek: !stoj && (kouleU || blizko || (dole && d < 2.4)) });
+          if (hra.konec) globalThis.tKonec ??= performance.now(); rady.add(document.getElementById('rada').textContent);
+          // Je Krkavčice i hrdina v záběru?
+          if (!hra.konec && !['ceka', 'uvod'].includes(k.stav) && h.stav !== 'duch') { snimku++; for (const [kdo, b] of [['krkavcice', ja.copy(k.poz).setY(k.poz.y + p.pul.y + 2).applyMatrix4(p.m)], ['hrdina', kam.copy(h.poz).setY(h.poz.y + 1)]]) { b.project(pohled.kamera); if (Math.abs(b.x) > 0.97 || Math.abs(b.y) > 0.97 || b.z > 1) mimo[kdo] = (mimo[kdo] ?? 0) + 1; } } }; })(ladeni)`);
+      await dokud(`${dal}.stav === 'uvod' && ${dal}.cas > 1.6`); await f('0-uvod');
+      for (const kolo of [1, 2, 3]) {
+        const v = `${dal}.kolo === ${kolo} && `;
+        if (kolo === 3) { await dokud(v + `ladeni.hra.ruka.stav === 'miri' && ladeni.hra.ruka.cas > 1.2`, 20000); await f('3-pest'); }
+        if (kolo === 2) { await dokud(v + `${dal}.vlna.zije && ${dal}.vlna.r > 6`, 20000); await f('2-vlna'); }
+        await dokud(v + `${dal}.stav === 'kouzli' && ${dal}.utok === 'koule' && ${dal}.cas > 0.7`, 20000); await f(kolo + '-kouzli');
+        await dokud(v + `${dal}.koule.zije && !${dal}.koule.zpet && ${dal}.cas > 0.9`, 20000); await f(kolo + '-koule');
+        await dokud(v + `${dal}.koule.zpet`, 20000); await f(kolo + '-odpal');
+        await dokud(v + `${dal}.stav === 'omracena' && ${dal}.cas > 0.6`, 20000); await f(kolo + '-omracena');
+        await dokud(`!ladeni.hra.runy[${kolo - 1}].zije`, 20000); await cekej(250); await f(kolo + '-runa');
+      }
+      await over('třetí runa ukončí hru', 'ladeni.hra.konec && !ladeni.hra.prohra');
+      for (const [n, s] of [['4-vitr', 1], ['4-odfuk', 1.9], ['5-odfuk', 3], ['6-poklop', 8]]) { await dokud(`performance.now() - tKonec > ${s * 1000}`, 9000); await f(n); }
+      await dokud(`!document.getElementById('panel').hidden`, 9000); await cekej(300); await f('7-konec');
+      console.log('souboj', await js('[ladeni.hra.cas.toFixed(0), "s, sily", ladeni.hra.sily, "pády", ladeni.hra.pady, "mimo záběr", JSON.stringify(mimo), "z", snimku].join(" ")')); console.log((await js('[...rady].join(" | ")')));
     },
   };
   await FOTKY[SCENA]();

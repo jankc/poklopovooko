@@ -1,6 +1,7 @@
 // Bot, který hru hraje jako hráč: jen páčkou, skokem a sekem. Pozná, jestli se trasa
 // dá vylézt. NEPOZNÁ, jestli je zábavná nebo přiměřeně těžká.
 import { pohledZ } from '../src/hra.js';
+import { BOJ } from '../src/boj.js';
 import { UKRYTY, PREKAZKY, MECH, ZADY, BOK, CELEM, naStene } from '../src/obr.js';
 import { Vector3 } from '../vendor/three.core.js';
 
@@ -264,10 +265,16 @@ export function vytvorBota(hra) {
       skoc(['hlava', ZADY, [-3, 29.4, -11.5]]);
     },
     [MECH.temeno]: () => {
-      for (const r of hra.runy) smycka('runa', () => !r.zije, () => {
-        const p = pakaKe(obr.cast.hlava.localToWorld(v.copy(r.poz)).clone());
-        return { ...(utec() ?? { x: p.x, y: p.y }), sek: p.d < 1.8 || !!kostrcU() };
-      }, 30);
+      const { krkavcice: k, runy } = hra, p = obr.temeno, stred = new Vector3(), ja = new Vector3();
+      for (const r of runy) smycka('souboj', () => !r.zije, () => {
+        ja.copy(h.poz).applyMatrix4(p.inv); ja.y -= p.pul.y;
+        const doVlny = Math.hypot(ja.x - k.vlna.poz.x, ja.z - k.vlna.poz.z) - k.vlna.r;
+        if (k.vlna.zije && doVlny > 0 && doVlny < 2.5) return { skok: h.stav === 'zem', drzi: true };
+        const kouleU = k.koule.zije && !k.koule.zpet && ja.setY(ja.y + 1).distanceTo(k.koule.poz) < 2.5;
+        const kam = pakaKe(stred.set(k.stav === 'omracena' ? k.poz.x : 0, p.pul.y, k.stav === 'omracena' ? k.poz.z : 2).applyMatrix4(p.m));
+        const jde = kam.d > 1.8 ? { x: kam.x, y: kam.y } : {};
+        return { ...(utec() ?? jde), sek: kouleU || (k.stav === 'omracena' && kam.d < BOJ.sek - 0.3) || !!kostrcU() };
+      }, 60);
     },
   };
 

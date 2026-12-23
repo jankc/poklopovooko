@@ -22,7 +22,7 @@ try {
   await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   for (const c of co) {
-    await cdp('Page.navigate', { url: ADRESA + (c === 'scena' ? 'poklopovo-oko-se-vraci/' : `tools/obaly/${c}.html`) });
+    await cdp('Page.navigate', { url: ADRESA + (c === 'scena' ? 'poklopovo-oko-vraci-uder/' : `tools/obaly/${c}.html`) });
     if (c !== 'scena') { await cekej(300); await js('Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode())]).then(() => 1)'); await cekej(700); await foto(`../obaly/${c}.webp`, 88); continue; }
     for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100);
     // Obr stojí v půli kroku a svítí okem, Luke s Anabeth stojí těsně před kamerou.
