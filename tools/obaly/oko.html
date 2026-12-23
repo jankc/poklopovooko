@@ -1,0 +1,44 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><title>Přebal: Poklopovo oko</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1000px; height: 1410px; position: relative; overflow: hidden; background: #e9e2cf; color: #1c1430; font-family: 'Futura'; }
+  .obraz { position: absolute; left: 92px; right: 34px; top: 34px; bottom: 150px; overflow: hidden; border-radius: 18px; border: 7px solid #14102a; background: #1b1440; }
+  .paprsky { position: absolute; left: -500px; top: -470px; width: 1874px; height: 1874px; background: repeating-conic-gradient(#3b1f77 0 7.5deg, #26145a 7.5deg 15deg); -webkit-mask: radial-gradient(circle, #000 20%, #000a 45%, #0000 68%); }
+  .zare { position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, #ff9a4bcc 0, #e0407a88 22%, #0000 48%), linear-gradient(#0000 60%, #0b1f2ccc 78%, #06121c); }
+  svg.les { position: absolute; left: 0; bottom: 0; width: 100%; }
+  .kus { position: absolute; filter: drop-shadow(0 0 1px #fff) drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(8px 12px 5px #0009); }
+  .nadpis { position: absolute; left: 92px; right: 34px; top: 40px; text-align: center; font: 700 137px/.86 'Chalkduster'; transform: rotate(-4deg); color: #ffe14a; -webkit-text-stroke: 22px #1a0f33; paint-order: stroke fill; filter: drop-shadow(0 9px 0 #e0305a); }
+  .nadpis big { display: block; font-size: 172px; margin-top: 44px; }
+  /* Pruhy a svislý nápis jako na kazetách z devadesátých let */
+  .bok { position: absolute; left: 0; top: 0; bottom: 0; width: 76px; background: linear-gradient(90deg, #d8304a 0 19px, #f08a24 19px 38px, #f4cf3a 38px 57px, #2f9c8c 57px); }
+  .dole { position: absolute; left: 92px; right: 34px; bottom: 28px; height: 104px; display: flex; align-items: center; justify-content: space-between; }
+  .dole b { font: 700 47px 'Futura'; letter-spacing: .02em; } .dole small { display: block; font: 500 25px 'Futura'; }
+  .dole i { font: 700 28px/1.05 'Futura'; text-align: center; background: #1c1430; color: #fff; border-radius: 12px; padding: 12px 20px; }
+  .hvezda { position: absolute; right: 18px; bottom: 128px; width: 232px; height: 232px; display: grid; place-content: center; text-align: center; font: 700 33px/1.02 'Futura'; color: #fff; transform: rotate(-10deg); }
+  .hvezda svg { position: absolute; inset: 0; z-index: -1; filter: drop-shadow(4px 7px 5px #0008); }
+  .odreno { position: absolute; inset: 0; mix-blend-mode: soft-light; pointer-events: none; }
+</style>
+<div class="bok"></div>
+<div class="obraz">
+  <div class="paprsky"></div><div class="zare"></div>
+  <img class="kus" src="../../poklopovo-oko/assets/krkavcice.png" style="left:14px;top:322px;height:270px;transform:rotate(-7deg)">
+  <img class="kus" src="../../poklopovo-oko/assets/poklop.png" style="left:88px;top:330px;width:700px">
+  <svg style="position:absolute;left:245px;top:398px;width:200px;height:170px;overflow:visible" viewBox="-100 -85 200 170"><defs><radialGradient id="o"><stop offset="0" stop-color="#fff6b0"/><stop offset=".5" stop-color="#ffb52e"/><stop offset="1" stop-color="#e8401e"/></radialGradient></defs>
+    <circle r="150" fill="url(#o)" opacity=".28"/><path d="M-92 0Q0-88 92 0Q0 88-92 0Z" fill="#fffbe6" stroke="#1a1020" stroke-width="7"/><circle r="42" fill="url(#o)" stroke="#1a1020" stroke-width="6"/><path id="s" fill="none" stroke="#1a1020" stroke-width="7" stroke-linecap="round"/></svg>
+  <svg class="les" viewBox="0 0 860 420"><g id="stromy"></g><path d="M0 330Q200 285 430 312T860 300V420H0Z" fill="#0c2a26"/><path d="M0 370Q300 335 860 362V420H0Z" fill="#071a19"/></svg>
+  <img class="kus" src="../../poklopovo-oko/assets/strom.png" style="left:268px;bottom:28px;height:470px">
+  <img class="kus" src="../../poklopovo-oko/assets/duch.png" style="left:8px;bottom:478px;height:175px;transform:rotate(-12deg)">
+  <img class="kus" src="../../poklopovo-oko/assets/kostrc.png" style="right:14px;bottom:470px;height:210px;transform:rotate(10deg)">
+  <img class="kus" src="../../poklopovo-oko/assets/luke.png" style="left:92px;bottom:-54px;height:500px;transform:rotate(-4deg)">
+  <img class="kus" src="../../poklopovo-oko/assets/anabeth.png" style="right:60px;bottom:-24px;height:470px;transform:rotate(4deg)">
+</div>
+<div class="nadpis">Poklopovo<big>OKO</big></div>
+<div class="hvezda"><svg viewBox="-100 -100 200 200"><path id="h" fill="#d8304a" stroke="#fff" stroke-width="5"/></svg>Kresleno<br>rukou!</div>
+<div class="dole"><div><b>VIDEOHRA</b><small>Ubraň strom života</small></div><i>1–2<br>hráči</i></div>
+<svg class="odreno" width="1000" height="1410"><filter id="f"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="3"/><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.25"/></filter><filter id="g"><feTurbulence type="turbulence" baseFrequency=".004 .11" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.6 0 0 0 -1.15"/></filter><rect width="100%" height="100%" filter="url(#f)" opacity=".5"/><rect width="100%" height="100%" filter="url(#g)" opacity=".35"/></svg>
+<script>
+  let d = 'M0 0'; for (let i = 0; i < 90; i++) { const u = i * 0.19, r = i * 0.42; d += `L${(Math.cos(u) * r).toFixed(1)} ${(Math.sin(u) * r).toFixed(1)}`; } document.getElementById('s').setAttribute('d', d);
+  document.getElementById('h').setAttribute('d', 'M' + Array.from({ length: 32 }, (_, i) => { const r = i % 2 ? 76 : 95, u = i / 16 * Math.PI; return `${(Math.cos(u) * r).toFixed(1)} ${(Math.sin(u) * r).toFixed(1)}`; }).join('L') + 'Z');
+  document.getElementById('stromy').innerHTML = Array.from({ length: 13 }, (_, i) => { const x = i * 72 + (i * 37 % 29), v = 130 + (i * 61 % 120), y = 335; return `<path d="M${x - 48} ${y}L${x} ${y - v}L${x + 48} ${y}Z" fill="${i % 2 ? '#123a3c' : '#0e2c33'}"/>`; }).join('');
+</script>
+</html>

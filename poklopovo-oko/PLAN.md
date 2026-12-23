@@ -167,7 +167,7 @@ test/rules.test.js  node --test
 assets/             hotové výstřižky
 tools/cutout.mjs    výroba výstřižků z fotek
 tools/bot.mjs       bot pro kontrolu, že je hra dohratelná
-tools/server.py     vývojový server, který nenechá prohlížeč cachovat
+../tools/server.py  vývojový server, který nenechá prohlížeč cachovat
 vendor/             three.js
 docs/prehled.png    přehled všech výstřižků
 ```

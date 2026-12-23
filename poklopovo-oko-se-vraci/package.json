@@ -1,9 +1,9 @@
 {
-  "name": "hora-poklop",
+  "name": "poklopovo-oko-se-vraci",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "python3 tools/server.py",
+    "dev": "python3 ../tools/server.py",
     "test": "node --test"
   }
 }

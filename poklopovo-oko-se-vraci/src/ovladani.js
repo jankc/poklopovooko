@@ -27,7 +27,7 @@ export function ctiOvladace(ovladace) {
 
 export function vytvorOvladani(platno) {
   const drzene = new Set(), tah = { x: 0, y: 0 };
-  let jednou = {}, pad = {};
+  let jednou = {}, pad = { skok: true, sek: true, start: true }; // co se drží už při načtení, není nový stisk
   const cim = co => { if (document.body.dataset.ovladani !== co) document.body.dataset.ovladani = co; };
   cim(matchMedia('(pointer: coarse)').matches ? 'dotyk' : 'klavesy');
   const stiskni = kod => { drzene.add(kod); jednou[KLAVESY[kod]] = true; };
@@ -35,7 +35,7 @@ export function vytvorOvladani(platno) {
 
   addEventListener('keydown', e => {
     if (e.code === 'Escape') jednou.preskoc = true; // jen Escape: držená klávesa pohybu by rozhled hned utnula
-    if (!KLAVESY[e.code] || e.metaKey || e.ctrlKey || (['Space', 'Enter'].includes(e.code) && e.target.closest?.('button'))) return; // zaostřené tlačítko si mezerník a Enter nechá
+    if (!KLAVESY[e.code] || e.metaKey || e.ctrlKey || (['Space', 'Enter'].includes(e.code) && e.target.closest?.('button, a'))) return; // zaostřené tlačítko nebo odkaz si mezerník a Enter nechá
     e.preventDefault();
     cim('klavesy');
     if (!e.repeat) stiskni(e.code);

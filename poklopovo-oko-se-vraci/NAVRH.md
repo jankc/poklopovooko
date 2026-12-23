@@ -1,4 +1,7 @@
-# Hora jménem Poklop
+# Poklopovo oko se vrací
+
+Při vývoji se hra jmenovala „Hora jménem Poklop". Přejmenovaná je, aby navazovala na první hru.
+Rozcestník obou her je `../index.html`, jejich přebaly dělá `../tools/obaly.mjs`.
 
 Nástupce hry Poklopovo Oko (`../doodle-game`). Celá ve 3D, v prohlížeči,
 pro jednoho hráče, pro děti 8–12 let. Kresby z první hry jsou jen předloha.

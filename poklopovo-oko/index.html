@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<!-- Přibližování je tu vypnuté schválně. Hra je na celou obrazovku a nedá se
+     v ní rolovat, takže jednou zvětšenou stránku už není jak vrátit zpátky —
+     a hra tím skončí. Android tenhle zákaz poslechne, iOS ne; ten se řeší
+     v src/input.js. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Poklopovo Oko</title>
+<style>
+  :root { color-scheme: dark; }
+  /* `manipulation` nechá rolování (výběr postav se na malé obrazovce posouvá),
+     ale vypne přibližování dvojím ťuknutím. Bez tohohle stačí, aby dítě ťuklo
+     dvakrát rychle o kousek vedle tlačítka, a prohlížeč si to přebere jako
+     „přibliž sem". */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d131c;
+               touch-action: manipulation; }
+  /* Na dotykovém displeji nesmí tažení po plátně rolovat stránkou ani
+     přibližovat — prst po něm jezdí celou hru. */
+  canvas { display: block; touch-action: none; }
+
+  /* --- ovládání prstem --------------------------------------------------
+     Místo páčky dvě šipky: hraje se jen doleva a doprava, a tlačítko se
+     trefuje líp než páčka, která má mrtvý střed a ujíždí pod palcem. */
+  #dotyk {
+    display: none; position: fixed; left: 0; right: 0; bottom: 0;
+    justify-content: space-between; align-items: flex-end;
+    /* pořadí je nahoře, vpravo, dole, vlevo */
+    padding: 0 max(14px, env(safe-area-inset-right)) 16px max(14px, env(safe-area-inset-left));
+    pointer-events: none;
+  }
+  body.hraje.dotyk #dotyk { display: flex; }
+  @media (pointer: coarse) { body.hraje #dotyk { display: flex; } }
+  #dotyk div { display: flex; gap: 12px; pointer-events: auto; }
+  #dotyk span {
+    display: grid; place-items: center;
+    width: 74px; height: 74px; border-radius: 50%;
+    font: 600 15px/1 system-ui, sans-serif; color: #eaf3ff;
+    background: #16202ec0; border: 2px solid #ffffff33;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #dotyk span.sipka { font-size: 30px; }
+  #dotyk span.drzeno { background: #2b4668e0; border-color: #7fc8ff; }
+
+  /* Na výšku je vidět sotva třetina arény, takže nepřátelé přicházejí odnikud.
+     Hrát se dá jen na šířku. */
+  #otoc {
+    display: none; position: fixed; inset: 0; z-index: 9;
+    place-content: center; justify-items: center; gap: 14px; text-align: center;
+    background: #0d131cf2; color: #cfe2f7; padding: 24px;
+    font: 600 20px/1.5 system-ui, sans-serif;
+  }
+  @media (pointer: coarse) and (orientation: portrait) { #otoc { display: grid; } }
+  #otoc small { font-weight: 400; font-size: 15px; color: #8fa6c4; }
+
+  /* Kdyby se stránku přes všechna opatření povedlo zvětšit (iOS umí
+     přibližovat i mimo stránku), musí hráč vědět, jak zpátky. Bez téhle
+     nápovědy je hra po zvětšení u konce — rolovat se v ní nedá. */
+  #zoom {
+    display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    text-align: center; padding: 10px 14px;
+    background: #c9342ae8; color: #fff;
+    font: 600 15px/1.35 system-ui, sans-serif;
+  }
+  #zoom.videt { display: block; }
+  #nacitani {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    font: 600 20px/1.4 system-ui, sans-serif; color: #8fa6c4;
+    background: #0d131c; transition: opacity .4s; pointer-events: none; gap: 12px;
+  }
+  #nacitani b { font-size: 40px; color: #e8f0ff; font-weight: 700; }
+  #nacitani.pryc { opacity: 0; }
+
+  #hud {
+    position: fixed; top: 14px; left: 18px; pointer-events: none;
+    display: flex; gap: 16px; align-items: baseline;
+    font: 600 22px/1 system-ui, sans-serif;
+    background: #0a0f17aa; border-radius: 10px; padding: 9px 14px;
+  }
+  #hud .srdce { color: #ff6b74; letter-spacing: .12em; font-size: 26px; }
+  #hud .duse  { color: #cfe2f7; letter-spacing: .05em; }
+  #hud .vlna  { color: #8fa6c4; letter-spacing: .05em; font-weight: 400; }
+  /* Druhý hráč má svůj roh, ať si je nikdo nemusí přepočítávat. */
+  #hud2 {
+    position: fixed; top: 14px; right: 18px; pointer-events: none;
+    font: 600 22px/1 system-ui, sans-serif; text-align: right;
+    background: #0a0f17aa; border-radius: 10px; padding: 9px 14px;
+  }
+  #hud2[hidden] { display: none; }
+  #hud2 .srdce { color: #ffb36b; letter-spacing: .12em; font-size: 26px; }
+  #hud .kdo, #hud2 .kdo { display: block; font-size: 11px; font-weight: 400;
+                          color: #8fa6c4; letter-spacing: .1em; margin-bottom: 3px; }
+
+  a.zpet { position: absolute; left: max(20px, env(safe-area-inset-left)); top: 18px; color: #cfe2f7; font: 600 17px/1 system-ui, sans-serif;
+    text-decoration: none; padding: 12px 16px; border-radius: 12px; background: #101827b8; }
+  a.zpet:hover, a.zpet:focus-visible { background: #2b4668; color: #fff; }
+
+  /* Výběr postav. Pod ním už stojí celá scéna, takže se hra ukáže dřív,
+     než do ní hráč vstoupí. */
+  #vyber {
+    position: fixed; inset: 0; z-index: 5; overflow-y: auto;
+    display: grid; place-content: center; gap: 18px; justify-items: center;
+    background: #0a0f17d0; backdrop-filter: blur(4px);
+    font: 500 16px/1.5 system-ui, sans-serif; color: #cfe2f7;
+    padding: 24px 16px;
+  }
+  #vyber[hidden] { display: none; }
+  /* Dokud se nevybralo, nemá smysl ukazovat srdce ani ukazatel stromu —
+     patří ke hře, která ještě nezačala. */
+  body:not(.hraje) #hud,
+  body:not(.hraje) #hud2,
+  body:not(.hraje) #suk,
+  body:not(.hraje) #oko,
+  body:not(.hraje) #strom { display: none; }
+  #vyber h1 { margin: 0; font-size: clamp(30px, 7vw, 48px); color: #e8f0ff; }
+  #vyber p  { margin: 0; color: #9fb6d0; }
+  #vyber .volby { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+  #vyber button {
+    display: grid; justify-items: center; gap: 6px; width: 148px;
+    padding: 14px 10px; cursor: pointer; color: #eaf3ff;
+    background: #16202e; border: 2px solid #ffffff22; border-radius: 14px;
+    font: 600 19px/1.2 system-ui, sans-serif;
+  }
+  #vyber button:hover, #vyber button:focus-visible {
+    border-color: #7fc8ff; background: #1c2a3c; outline: none;
+  }
+  #vyber button .kresby { display: flex; align-items: flex-end; height: 104px; }
+  #vyber button img { height: 100%; width: auto; max-width: 72px; object-fit: contain; }
+  #vyber button small { font-size: 12px; font-weight: 400; color: #9fb6d0; }
+  #vyber .klavesy { font-size: 13px; color: #8fa6c4; border-collapse: collapse; }
+  #vyber .klavesy th { text-align: left; font-weight: 600; padding: 2px 14px 2px 0; }
+  #vyber .klavesy td { padding: 2px 14px 2px 0; }
+  #vyber kbd {
+    font: 600 12px/1 ui-monospace, monospace; color: #eaf3ff;
+    background: #26344a; border-radius: 4px; padding: 3px 5px;
+  }
+  /* Tablet na šířku je nízký — výběr se musí vejít bez rolování, jinak si
+     dítě ani nepřečte, jak se hra jmenuje. */
+  @media (max-height: 520px) {
+    #vyber { gap: 10px; padding: 12px; }
+    #vyber h1 { font-size: clamp(22px, 5vw, 30px); }
+    #vyber p { font-size: 14px; }
+    #vyber button { width: 122px; padding: 8px 8px 10px; font-size: 16px; }
+    #vyber button .kresby { height: 68px; }
+    #vyber button small { font-size: 11px; }
+  }
+  /* Na dotyku nemá legenda kláves co dělat — a dva hráči na jedné sadě
+     tlačítek na obrazovce taky ne. */
+  @media (pointer: coarse) {
+    #vyber .klavesy, #vyber .klavesy ~ p,
+    #vyber button[data-sestava="oba"] { display: none; }
+    #konec small { display: none; }        /* mezerník na tabletu není */
+  }
+  #strom {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    width: min(320px, 46vw); pointer-events: none; text-align: center;
+  }
+  #strom .pruh {
+    height: 12px; border-radius: 7px; background: #0a0f17aa;
+    overflow: hidden; border: 1px solid #ffffff22;
+  }
+  #strom .pruh i { display: block; height: 100%; background: linear-gradient(90deg,#4fd08a,#9ae6b4); transition: width .25s; }
+  #strom .pruh.malo i { background: linear-gradient(90deg,#d04f4f,#e69a9a); }
+  #strom span { font: 600 13px/1.6 system-ui, sans-serif; color: #9fb6d0; letter-spacing: .08em; }
+  #suk {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    max-width: min(620px, 88vw); pointer-events: none; text-align: center;
+    font: 500 19px/1.4 system-ui, sans-serif; color: #eaf3ff;
+    background: #0a0f17c4; border-radius: 12px; padding: 11px 18px;
+    opacity: 0; transition: opacity .25s;
+  }
+  #suk.videt { opacity: 1; }
+
+  /* Když se Poklop dívá. Zvuk ve hře není, takže to musí být vidět. */
+  #oko {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    transition: opacity .18s;
+    box-shadow: inset 0 0 160px 40px #c9342a99, inset 0 0 40px 6px #ff6a4d66;
+  }
+  #oko.varovani { opacity: .45; }
+  #oko.diva     { opacity: 1; animation: tep .5s ease-in-out infinite alternate; }
+  @keyframes tep { from { filter: brightness(.85); } to { filter: brightness(1.25); } }
+  #konec {
+    position: fixed; inset: 0; display: grid; place-content: center; gap: 18px;
+    justify-items: center; background: #0a0f17c0; backdrop-filter: blur(3px);
+    font: 600 26px/1.4 system-ui, sans-serif; color: #e8f0ff; text-align: center;
+  }
+  #konec[hidden] { display: none; }
+  #konec button {
+    font: 600 20px/1 system-ui, sans-serif; color: #0d131c; background: #cfe2f7;
+    border: 0; border-radius: 10px; padding: 12px 22px; cursor: pointer;
+  }
+  #konec small { font-size: 15px; opacity: .7; font-weight: 400; }
+  #konec button.vedlejsi {
+    font-size: 16px; padding: 9px 16px; color: #cfe2f7;
+    background: transparent; border: 1px solid #ffffff33;
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+  <div id="nacitani"><b>Poklopovo Oko</b>strom života se probouzí…</div>
+  <div id="hud"></div>
+  <div id="hud2" hidden></div>
+  <div id="strom"><div class="pruh"><i></i></div><span>strom života</span></div>
+  <div id="suk"></div>
+  <div id="oko"></div>
+
+  <div id="vyber" hidden>
+    <a class="zpet" href="../">← Jiná hra</a>
+    <h1>Poklopovo Oko</h1>
+    <p>Kdo bude bránit strom života?</p>
+    <div class="volby">
+      <button data-sestava="luke" autofocus>
+        <span class="kresby"><img src="./assets/luke.png" alt=""></span>
+        Luke
+        <small>Anabeth drží druhou stranu</small>
+      </button>
+      <button data-sestava="anabeth">
+        <span class="kresby"><img src="./assets/anabeth.png" alt=""></span>
+        Anabeth
+        <small>Luke drží druhou stranu</small>
+      </button>
+      <button data-sestava="oba">
+        <span class="kresby">
+          <img src="./assets/luke.png" alt=""><img src="./assets/anabeth.png" alt="">
+        </span>
+        Oba
+        <small>dva hráči na jedné klávesnici</small>
+      </button>
+    </div>
+    <table class="klavesy">
+      <tr><th></th><td>chůze</td><td>skok</td><td>seknutí</td></tr>
+      <tr><th>1. hráč</th>
+          <td><kbd>A</kbd> <kbd>D</kbd></td><td><kbd>W</kbd></td><td><kbd>mezerník</kbd></td></tr>
+      <tr><th>2. hráč</th>
+          <td><kbd>←</kbd> <kbd>→</kbd></td><td><kbd>↑</kbd></td><td><kbd>Enter</kbd></td></tr>
+    </table>
+    <p><small>Když hraje jeden, poslouchají ho obě sady kláves.</small></p>
+  </div>
+
+  <!-- Ovládání prstem. Nejsou to <button>, protože mezerník a Enter patří hře,
+       ne zaostřenému tlačítku — prst si vystačí s pointer events. -->
+  <div id="dotyk" aria-hidden="true">
+    <div>
+      <span class="sipka" data-ovladani="vlevo">◀</span>
+      <span class="sipka" data-ovladani="vpravo">▶</span>
+    </div>
+    <div>
+      <span data-ovladani="skok">skok</span>
+      <span data-ovladani="utok">sek</span>
+    </div>
+  </div>
+
+  <div id="otoc">
+    Otoč tablet na šířku
+    <small>Hraje se po přímce doleva a doprava.<br>Na výšku by nepřátelé přicházeli odnikud.</small>
+  </div>
+
+  <div id="zoom">Obrazovka je přiblížená — dej dva prsty na displej a roztáhni je od sebe.</div>
+
+  <div id="konec" hidden>
+    <a class="zpet" href="../">← Jiná hra</a>
+    <div id="konec-text">Strom jsi neuhlídal…</div>
+    <button id="znovu">Hrát znovu</button>
+    <small>nebo zmáčkni mezerník</small>
+    <button id="jine" class="vedlejsi">Jiné postavy</button>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

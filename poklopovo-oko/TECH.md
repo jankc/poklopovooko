@@ -92,7 +92,8 @@ přicházeli odnikud; hra se proto na tu dobu zastaví a vyzve k otočení.
 ## Vývoj
 - Pravidla hry (vlny, Poklopovo oko, zásahy) v modulu, který **neimportuje three**.
   Díky tomu se dají spustit testem `node --test` bez prohlížeče.
-- Lokální server přes `.claude/launch.json`.
+- Lokální server je společný pro obě hry: `python3 ../tools/server.py`, hra běží na
+  http://127.0.0.1:8124/poklopovo-oko/.
 - Nasazení: složka se nahraje na GitHub Pages nebo itch.io. Nic se pro to nemění.
 
 ## Proč to vypadá 3D
@@ -140,7 +141,7 @@ to stálo půl hodiny hledání chyby, která v souborech dávno nebyla.
 
 U téhle hry je to horší než obyčejná otrava: **obtížnost se ladí podle toho, jak
 se hraje**, takže hrát starou verzi znamená dostat zpětnou vazbu na něco jiného,
-než co je v kódu. Proto `tools/server.py` — osm řádků, které přidají
+než co je v kódu. Proto `../tools/server.py` — osm řádků, které přidají
 `Cache-Control: no-store`.
 
 ## Herní čas po konci hry stojí

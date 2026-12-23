@@ -1,4 +1,4 @@
-// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac|vyber (server musí běžet)
+// Kontrola v opravdovém Chromu: node tools/kontrola.mjs nohy|pas|zada|paze|tvar|hlava|portret|prulez|prulezBok|ipad|ovladac|vyber (python3 ../tools/server.py musí běžet)
 // Hraje skutečnými klávesami, ukládá snímky do .kontrola/ a hlásí chyby konzole.
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -9,6 +9,7 @@ const POSTAVA = process.env.POSTAVA ?? 'anabeth'; // POSTAVA=luke zahraje scénu
 const SCENA = process.argv[2]; // každá scéna má vlastní Chrome, takže můžou běžet zároveň
 if (!SCENY.includes(SCENA)) throw new Error('scéna: ' + SCENY.join(' | '));
 const PORT = 9224 + SCENY.indexOf(SCENA);
+const ADRESA = 'http://127.0.0.1:8124/poklopovo-oko-se-vraci/';
 const cekej = ms => new Promise(r => setTimeout(r, ms));
 await mkdir(OUT, { recursive: true });
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
@@ -45,12 +46,12 @@ try {
   await rozmer(...(ipad ? [1180, 820] : [1440, 900]));
   if (ipad) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   if (SCENA === 'ovladac') await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; navigator.getGamepads = () => [null, pad];` });
-  await cdp('Page.navigate', { url: 'http://127.0.0.1:8124/' });
+  await cdp('Page.navigate', { url: ADRESA });
   for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); // tělo se modeluje při načtení
   console.log('načteno za', await js('Math.round(performance.now())'), 'ms'); await cekej(500);
   if (!['ipad', 'ovladac', 'vyber'].includes(SCENA)) { await js(`document.querySelector('[data-postava=${POSTAVA}]').click()`); await cekej(800); }
   // Postaví hrdinu na místo na stěně: část obra, strana (0 zády, 1 bok, 2 čelem) a [u, v, z].
-  const postav = (cast, strana, u, v, z) => js(`(async () => { const { naStene } = await import('/src/obr.js'), { hra: { h, obr } } = ladeni;
+  const postav = (cast, strana, u, v, z) => js(`(async () => { const { naStene } = await import('./src/obr.js'), { hra: { h, obr } } = ladeni;
     h.poz.copy(naStene(${strana} * Math.PI / 2, ${u}, ${v} + 0.1, ${z})).applyMatrix4(obr.cast.${cast}.matrixWorld);
     h.stav = 'vzduch'; h.na = h.liana = null; h.rych.set(0, 0, 0); h.unos.set(0, 0, 0); h.opora = h.poz.y; })()`);
   const mech = async (m, ms = 1500) => { await js(`ladeni.pohled.preskoc(); ladeni.hra.naMech(${m}); ladeni.pohled.znovu()`); await cekej(ms); await js('ladeni.pohled.preskoc()'); };
@@ -70,7 +71,7 @@ try {
   const FOTKY = {
     async vyber() {
       const vybran = kdo => `document.querySelector('[data-postava=${kdo}]').ariaPressed === 'true'`;
-      const znovu = async () => { await cdp('Page.navigate', { url: 'about:blank' }); await cdp('Page.navigate', { url: 'http://127.0.0.1:8124/' }); await cekej(300); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); await cekej(300); };
+      const znovu = async () => { await cdp('Page.navigate', { url: 'about:blank' }); await cdp('Page.navigate', { url: ADRESA }); await cekej(300); for (let i = 0; i < 200 && !await js('!!globalThis.ladeni'); i++) await cekej(100); await cekej(300); };
       const hraje = kdo => `document.getElementById('panel').hidden && location.hash === '#${kdo}' && ladeni.pohled.hraje() === '${kdo}'`;
       await cekej(900); await foto('70-vyber-luke'); await over('nejdřív je vybraný Luke', vybran('luke'));
       await drz('ArrowRight', 60); await cekej(900); await foto('71-vyber-anabeth'); await over('šipka vybere Anabeth', vybran('anabeth'));
